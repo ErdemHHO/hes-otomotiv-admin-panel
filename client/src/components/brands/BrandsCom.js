@@ -1,143 +1,55 @@
-import React, { useState, useEffect } from "react";
-import { Button, Table } from "react-bootstrap";
-import { AiFillSetting, AiFillDelete } from "react-icons/ai";
+import React, { useCallback, useMemo } from "react";
 
 import * as api from "../../api/index.js";
+import { useApi } from "../../hooks/useApi";
+import { useUsage } from "../../hooks/useUsage";
+import CrudPage from "../crud/CrudPage";
+import { CountTag, MappingChips } from "../crud/UsageCells";
+import { DEFAULT_ORIGIN_OPTIONS } from "../../constants/marketplace";
 import FormCom from "./FormCom";
 import UpFormCom from "./UpFormCom";
 
 function BrandsCom() {
+  const list = useApi(api.markalariGetir);
+  const usage = useUsage({ mappingType: "brand" });
+  const remove = useCallback((row) => api.markaSil(row.slug), []);
+  const reload = useCallback(() => { list.reload(); usage.reload(); }, [list.reload, usage.reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [user] = useState(JSON.parse(localStorage.getItem("adminProfile")));
+  const columns = useMemo(
+    () => [
+      { key: "name", header: "Marka adı", sortValue: (r) => r.name, render: (r) => <strong>{r.name}</strong> },
+      {
+        key: "origin", header: "Menşei", sortValue: (r) => r.origin || "",
+        render: (r) => (r.origin
+          ? <span><strong>{r.origin}</strong> <span className="muted">{DEFAULT_ORIGIN_OPTIONS.find((o) => o.code === r.origin)?.name || ""}</span></span>
+          : <span className="tag tag-gray" title="Menşei girilmemiş">Girilmemiş</span>),
+      },
+      { key: "count", header: "Ürün sayısı", className: "num", sortValue: (r) => usage.counts.brands?.[r._id] || 0, render: (r) => <CountTag n={usage.loading ? undefined : usage.counts.brands?.[r._id] || 0} unit="ürün" zeroHint="Bu markada ürün yok" /> },
+      { key: "mp", header: "Pazaryeri eşleşmesi", render: (r) => <MappingChips mapped={usage.mapped[r._id]} /> },
+    ],
+    [usage.counts, usage.mapped, usage.loading] // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
-  const [brands, setBrands] = useState([]);
-  const [brandSlug, setBrandSlug] = useState("");
-  const [activePage, setActivePage] = useState("markalar");
-
-  useEffect(() => {
-    const getBrands = async () => {
-      try {
-        const response = await api.markalariGetir();
-        setBrands(response.data.brands);
-      } catch (error) {
-        console.log(error);
-      }
-    };
-    getBrands();
-  }, [activePage]);
-
-  const handlePageChange = (page) => {
-    setActivePage(page);
-  };
-
-  const handleBrandUpdate = (slug) => {
-    setBrandSlug(slug);
-    handlePageChange("marka-guncelle");
-  };
-
-  const deleteFunction = async (slug) => {
-    try {
-      await api.markaSil(slug);
-      setBrands((prevBrands) =>
-        prevBrands.filter((brand) => brand.slug !== slug)
-      );
-    } catch (error) {
-      console.log(error);
-    }
-  };
-  
+  const deleteNote = useCallback(
+    (r) => (usage.counts.brands?.[r._id] ? `Bu markada {n} ürün var. Silerseniz ürünler markasız kalır.`.replace("{n}", usage.counts.brands[r._id]) : null),
+    [usage.counts]
+  );
 
   return (
-    <div>
-      <main className="main col-md-9 ms-sm-auto col-lg-10 px-md-4">
-
-      {user?.result.isSuperAdmin ? (
-          <div>
-            <div className="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-              <h1 className="h2">Markalar</h1>
-              <div className="btn-toolbar mb-2 mb-md-0">
-                <div className="btn-group me-2">
-                  {activePage === "markalar" ? (
-                    <Button
-                      variant="outline-success"
-                      className="btn btn-sm btn-outline-secondary"
-                      onClick={() => handlePageChange("marka-ekle")}
-                    >
-                      Yeni Ekle
-                    </Button>
-                  ) : activePage === "marka-ekle" ? (
-                    <Button
-                      variant="outline-success"
-                      className="btn btn-sm btn-outline-secondary"
-                      onClick={() => handlePageChange("markalar")}
-                    >
-                      Geri Dön
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline-success"
-                      className="btn btn-sm btn-outline-secondary"
-                      onClick={() => handlePageChange("markalar")}
-                    >
-                      Geri Dön
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </div>
-            {activePage === "markalar" ? (
-              <div className="table-responsive text-center">
-                <Table className="bg-white" responsive="sm" hover bordered>
-                  <thead>
-                    <tr>
-                      <th>Marka ID</th>
-                      <th>Marka Adı</th>
-                      <th>İşlemler</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {brands &&
-                      brands.map((brand) => (
-                        <tr key={brand._id}>
-                          <td>{brand._id}</td>
-                          <td>{brand.name}</td>
-                          <td>
-                            <AiFillSetting
-                              size={32}
-                              style={{ color: "#004fd9" }}
-                              onClick={() => handleBrandUpdate(brand.slug)}
-                            />
-                            <AiFillDelete
-                              size={32}
-                              style={{ color: "#a60000" }}
-                              onClick={() => deleteFunction(brand.slug)}
-                            />
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </Table>
-              </div>
-            ) : activePage === "marka-ekle" ? (
-              <div>
-                <FormCom handlePageChange={handlePageChange}/>
-              </div>
-            ) : (
-              <div>
-                <UpFormCom brandSlug={brandSlug} handlePageChange={handlePageChange} />
-              </div>
-          )}
-        </div>
-          ) : (
-            <div className="alert-message pt-5 pb-5 mb-5 ">
-              <div className="alert alert-danger text-center" role="alert">
-                Bu Sayfayı Görüntüleyebilmek İçin Süper Admin Olmalısınız!
-              </div>
-            </div>
-          )
-        }
-      </main>
-    </div>
+    <CrudPage
+      title="Markalar"
+      description="Parça üreticileri ve tedarikçi markaları."
+      singular="Marka"
+      rows={list.data?.brands}
+      loading={list.loading}
+      error={list.error}
+      onReload={reload}
+      columns={columns}
+      deleteNote={deleteNote}
+      onDelete={remove}
+      renderAdd={(close) => <FormCom handlePageChange={close} />}
+      renderEdit={(row, close) => <UpFormCom brandSlug={row.slug} handlePageChange={close} />}
+    />
   );
 }
 

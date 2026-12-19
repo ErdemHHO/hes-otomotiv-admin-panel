@@ -10,6 +10,7 @@ function ProductUpdateModal({ show, handleClose, productSlug }) {
     costPrice: "",
     oldPrice: "",
     sellingPrice: "",
+    shelf: "",
   });
   const [formErrors, setFormErrors] = useState({});
 
@@ -19,10 +20,11 @@ function ProductUpdateModal({ show, handleClose, productSlug }) {
         const response = await api.urunGetir(productSlug);
         setProduct(response.data.product);
         setProductFormData({
-          stock: response.data.product.stock || "",
-          costPrice: response.data.product.costPrice || "",
-          oldPrice: response.data.product.oldPrice || "",
-          sellingPrice: response.data.product.sellingPrice || "",
+          stock: response.data.product.stock ?? "",
+          costPrice: response.data.product.costPrice ?? "",
+          oldPrice: response.data.product.oldPrice ?? "",
+          sellingPrice: response.data.product.sellingPrice ?? "",
+          shelf: response.data.product.shelf || "",
         });
       } catch (error) {
         console.log(error);
@@ -48,6 +50,7 @@ function ProductUpdateModal({ show, handleClose, productSlug }) {
       formData.append("costPrice", productFormData.costPrice);
       formData.append("oldPrice", productFormData.oldPrice);
       formData.append("sellingPrice", productFormData.sellingPrice);
+      formData.append("shelf", productFormData.shelf.trim());
       const response = await api.urunGuncelle(productSlug, formData);
       toast.success(response.data.message, {
         position: toast.POSITION.TOP_CENTER,
@@ -93,6 +96,17 @@ function ProductUpdateModal({ show, handleClose, productSlug }) {
             <h6>OEM NO= {product.oemNumber}</h6>
             <h6>STOK KODU= {product.stockCode}</h6>
             <Form onSubmit={handleSubmit}>
+              <Form.Group>
+                <Form.Label>Raf numarası</Form.Label>
+                <Form.Control
+                  type="text"
+                  name="shelf"
+                  maxLength={30}
+                  placeholder="Raf girilmemiş (ör. A-12)"
+                  value={productFormData.shelf}
+                  onChange={handleProductFormDataChange}
+                />
+              </Form.Group>
               <Form.Group>
                 <Form.Label>Stok</Form.Label>
                 <Form.Control

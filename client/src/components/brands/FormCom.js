@@ -2,12 +2,14 @@ import React,{useState} from 'react'
 import { Form, Button } from 'react-bootstrap'
 import * as api from "../../api/index.js";
 import { toast } from 'react-toastify';
+import OriginSelect from '../ui/OriginSelect';
 
 function FormCom( {handlePageChange} ) {
 
   
   const [formData, setFormData] = useState({
     name: '',
+    origin: '',
   });
   const [formErrors, setFormErrors] = useState({});
 
@@ -62,6 +64,11 @@ function FormCom( {handlePageChange} ) {
           {formErrors.name && (
             <p style={{ color: "red" }}>{formErrors.name}</p>
           )}
+        </Form.Group>
+        <Form.Group className="mb-3">
+          <Form.Label>Menşei</Form.Label>
+          <OriginSelect value={formData.origin} onChange={(origin) => setFormData({ ...formData, origin })} />
+          <Form.Text muted>Markanın üretim ülkesi. Trendyol'a gönderirken bu markadaki ürünlerde otomatik seçilir.</Form.Text>
         </Form.Group>
         <div className="d-grid gap-2">
           <Button type='submit' variant="primary" size="lg">

@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Alert, Badge, Button, Col, Form, Row, Spinner } from "react-bootstrap";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { FiCheck, FiChevronDown, FiRefreshCw, FiX } from "react-icons/fi";
 import * as mpApi from "../../api/marketplace";
 import {
   extractApiError,
@@ -7,24 +7,70 @@ import {
   normalizeCategoryAttributes,
 } from "../../constants/marketplace";
 
+const MAX_RENDERED_OPTIONS = 100;
+
 function isEntryFilled(entry) {
   if (!entry) return false;
   if (Array.isArray(entry.valueIds) && entry.valueIds.length > 0) return true;
-  if (
-    entry.valueId !== undefined &&
-    entry.valueId !== null &&
-    String(entry.valueId).trim() !== ""
-  ) {
-    return true;
-  }
-  if (
-    entry.customValue !== undefined &&
-    entry.customValue !== null &&
-    String(entry.customValue).trim() !== ""
-  ) {
-    return true;
-  }
-  return false;
+  const has = (v) => v !== undefined && v !== null && String(v).trim() !== "";
+  return has(entry.valueId) || has(entry.customValue);
+}
+
+/** Aranabilir açılır liste: yazdıkça filtreler, seçilen değeri adıyla gösterir. */
+function OptionPicker({ options, selectedId, onPick, placeholder, invalid, loading }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const wrapRef = useRef(null);
+  const listId = useId();
+  const selected = options.find((o) => String(o.id) === String(selectedId));
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!wrapRef.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+
+  const q = query.trim().toLocaleLowerCase("tr");
+  const matched = q ? options.filter((o) => String(o.name).toLocaleLowerCase("tr").includes(q)) : options;
+  const shown = matched.slice(0, MAX_RENDERED_OPTIONS);
+
+  return (
+    <div className="picker" ref={wrapRef}>
+      <div className={`picker-field ${invalid ? "invalid" : ""}`}>
+        <input
+          value={open ? query : selected?.name || ""}
+          placeholder={loading ? "Yükleniyor…" : placeholder}
+          onFocus={() => { setOpen(true); setQuery(""); }}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+          onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}
+          aria-label={placeholder}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+        />
+        {selected && !open
+          ? <button type="button" onClick={() => onPick("")} aria-label="Seçimi temizle"><FiX /></button>
+          : <FiChevronDown aria-hidden="true" />}
+      </div>
+      {open && (
+        <ul className="picker-list" role="listbox" id={listId}>
+          {shown.map((o) => (
+            <li key={String(o.id)}>
+              <button type="button" role="option" aria-selected={String(o.id) === String(selectedId)}
+                className={String(o.id) === String(selectedId) ? "on" : ""}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { onPick(o.id); setOpen(false); }}>
+                {o.name}
+              </button>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="muted p-2">Eşleşen seçenek yok.</li>}
+          {matched.length > shown.length && <li className="muted p-2 small">İlk {shown.length} sonuç gösteriliyor. Aramayı daraltın.</li>}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function CategoryAttributesEditor({
@@ -32,7 +78,6 @@ function CategoryAttributesEditor({
   categoryId,
   value = [],
   onChange,
-  compact = false,
   requiredOnly = false,
   onMissingChange,
 }) {
@@ -42,7 +87,6 @@ function CategoryAttributesEditor({
   const [showOptional, setShowOptional] = useState(false);
   const [loadedValues, setLoadedValues] = useState({});
   const [loadingAttrIds, setLoadingAttrIds] = useState({});
-  const [optionFilters, setOptionFilters] = useState({});
 
   const fetchValuesForAttr = async (attrId, catId = categoryId) => {
     const key = String(attrId);
@@ -120,7 +164,6 @@ function CategoryAttributesEditor({
 
   useEffect(() => {
     setLoadedValues({});
-    setOptionFilters({});
     loadAttributes(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marketplace, categoryId]);
@@ -184,214 +227,83 @@ function CategoryAttributesEditor({
   };
 
   if (!categoryId || Number(categoryId) <= 0) {
-    return (
-      <div className="text-muted small py-2">
-        Zorunlu kategori özelliklerini görmek için önce bir yaprak kategori seçin.
-      </div>
-    );
+    return <p className="muted small mb-0">Zorunlu özellikleri görmek için önce bir kategori seçin.</p>;
   }
 
   const visibleAttrs = showOptional ? attributes : requiredAttrs;
+  const filledCount = requiredAttrs.length - missingRequiredNames.length;
 
   return (
-    <div className="border rounded p-3 bg-light">
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div>
-          <strong>Zorunlu Kategori Özellikleri</strong>{" "}
-          <Badge
-            bg={missingRequiredNames.length > 0 ? "danger" : "success"}
-            className="ms-1"
-          >
-            {requiredAttrs.length - missingRequiredNames.length} /{" "}
-            {requiredAttrs.length} Dolu
-          </Badge>{" "}
+    <div className="attr-editor">
+      <div className="attr-head">
+        <span className={`tag ${missingRequiredNames.length ? "tag-amber" : "tag-green"}`}>
+          {requiredAttrs.length ? `${filledCount} / ${requiredAttrs.length} zorunlu alan dolu` : "Zorunlu alan yok"}
+        </span>
+        <span className="attr-head-actions">
           {!requiredOnly && optionalAttrs.length > 0 && (
-            <Badge bg="secondary">{optionalAttrs.length} Opsiyonel</Badge>
+            <button type="button" className="btn btn-link btn-sm p-0" onClick={() => setShowOptional((p) => !p)}>
+              {showOptional ? "Yalnızca zorunlular" : `Opsiyonel alanlar (${optionalAttrs.length})`}
+            </button>
           )}
-        </div>
-        <div className="d-flex gap-2">
-          {optionalAttrs.length > 0 && (
-            <Button
-              size="sm"
-              variant="outline-secondary"
-              onClick={() => setShowOptional((prev) => !prev)}
-            >
-              {showOptional
-                ? "Sadece Zorunlular"
-                : `Opsiyonelleri Göster (${optionalAttrs.length})`}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="outline-primary"
-            disabled={loading}
-            onClick={() => loadAttributes(true)}
-          >
-            Yenile
-          </Button>
-        </div>
+          <button type="button" className="icon-btn sm" disabled={loading} onClick={() => loadAttributes(true)} title="Pazaryerinden yeniden çek" aria-label="Özellikleri yenile">
+            <FiRefreshCw className={loading ? "spin" : ""} />
+          </button>
+        </span>
       </div>
 
-      {loading && (
-        <div className="py-3 text-center">
-          <Spinner animation="border" size="sm" className="me-2" />
-          Zorunlu kategori özellikleri yükleniyor...
-        </div>
-      )}
+      {error && <div className="error-box" role="alert">{error}</div>}
+      {loading && !attributes.length && <p className="muted small mb-0">Özellikler yükleniyor…</p>}
+      {!loading && !error && visibleAttrs.length === 0 && <p className="muted small mb-0">Bu kategori için ek zorunlu özellik yok.</p>}
 
-      {error && (
-        <Alert variant="warning" className="py-2 mb-2 small">
-          {error}
-        </Alert>
-      )}
-
-      {!loading && !error && visibleAttrs.length === 0 && (
-        <div className="text-muted small py-2">
-          Bu kategori için ek zorunlu özellik bulunmuyor.
-        </div>
-      )}
-
-      <Row className="g-2">
+      <div className="attr-rows">
         {visibleAttrs.map((attr) => {
           const attrKey = String(attr.id);
           const entry = getCurrentEntry(attr.id);
           const filled = isEntryFilled(entry);
-          const isMissing = attr.required && !filled;
-          const allOptions = loadedValues[attrKey] || attr.values || [];
-          const hasOptions = allOptions.length > 0;
-          const filterText = (optionFilters[attrKey] || "")
-            .trim()
-            .toLocaleLowerCase("tr");
-          const matchedOptions = filterText
-            ? allOptions.filter((opt) =>
-                String(opt.name).toLocaleLowerCase("tr").includes(filterText)
-              )
-            : allOptions;
-          const MAX_RENDERED_OPTIONS = 200;
-          let filteredOptions = matchedOptions.slice(0, MAX_RENDERED_OPTIONS);
-          if (
-            entry?.valueId !== undefined &&
-            entry?.valueId !== "" &&
-            !filteredOptions.some((o) => String(o.id) === String(entry.valueId))
-          ) {
-            const selectedOpt = allOptions.find(
-              (o) => String(o.id) === String(entry.valueId)
-            );
-            if (selectedOpt) {
-              filteredOptions = [selectedOpt, ...filteredOptions];
-            }
-          }
+          const missing = attr.required && !filled;
+          const options = loadedValues[attrKey] || attr.values || [];
+          const hasOptions = options.length > 0;
 
           return (
-            <Col key={attrKey} md={compact ? 12 : 6}>
-              <Form.Group
-                className={`bg-white border rounded p-2 ${
-                  isMissing ? "border-danger" : ""
-                }`}
-              >
-                <Form.Label className="small fw-semibold mb-1 d-flex justify-content-between align-items-center">
-                  <span>
-                    {attr.name}{" "}
-                    {attr.required && (
-                      <Badge
-                        bg={isMissing ? "danger" : "success"}
-                        pill
-                        style={{ fontSize: "0.65rem" }}
-                      >
-                        {isMissing ? "Zorunlu" : "Tamam"}
-                      </Badge>
-                    )}
-                  </span>
-                  {attr.needsValueFetch && !loadedValues[attrKey] && (
-                    <Button
-                      size="sm"
-                      variant="link"
-                      className="p-0 small"
-                      disabled={Boolean(loadingAttrIds[attrKey])}
-                      onClick={() => fetchValuesForAttr(attr.id)}
-                    >
-                      {loadingAttrIds[attrKey]
-                        ? "Yükleniyor..."
-                        : "Değerleri Getir"}
-                    </Button>
-                  )}
-                </Form.Label>
-
-                {hasOptions && allOptions.length > 15 && (
-                  <Form.Control
-                    size="sm"
-                    type="text"
-                    className="mb-1"
-                    placeholder={`${attr.name} içinde ara (${allOptions.length} seçenek)...`}
-                    value={optionFilters[attrKey] || ""}
-                    onChange={(e) =>
-                      setOptionFilters((prev) => ({
-                        ...prev,
-                        [attrKey]: e.target.value,
-                      }))
-                    }
-                  />
-                )}
-
+            <div key={attrKey} className={`attr-row ${missing ? "missing" : ""}`}>
+              <div className="attr-label">
+                <span>{attr.name}</span>
+                {attr.required && (filled ? <FiCheck className="ok" aria-label="Dolu" /> : <small className="text-red">Zorunlu</small>)}
+              </div>
+              <div className="attr-control">
                 {hasOptions ? (
-                  <Form.Select
-                    size="sm"
-                    value={entry?.valueId ?? ""}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      updateEntry(attr.id, {
-                        valueId:
-                          val === ""
-                            ? ""
-                            : marketplace === MARKETPLACES.TRENDYOL
-                            ? Number(val)
-                            : val,
-                      });
-                    }}
-                  >
-                    <option value="">Seçiniz...</option>
-                    {filteredOptions.map((opt) => (
-                      <option key={String(opt.id)} value={opt.id}>
-                        {opt.name}
-                      </option>
-                    ))}
-                  </Form.Select>
+                  <OptionPicker
+                    options={options}
+                    selectedId={entry?.valueId}
+                    placeholder={`${attr.name} seçin${options.length > 15 ? ` (${options.length} seçenek)` : ""}`}
+                    invalid={missing}
+                    onPick={(id) => updateEntry(attr.id, { valueId: id === "" ? "" : marketplace === MARKETPLACES.TRENDYOL ? Number(id) : id })}
+                  />
+                ) : attr.needsValueFetch && !loadedValues[attrKey] ? (
+                  <button type="button" className="btn btn-sm btn-outline-secondary" disabled={Boolean(loadingAttrIds[attrKey])} onClick={() => fetchValuesForAttr(attr.id)}>
+                    {loadingAttrIds[attrKey] ? "Yükleniyor…" : "Seçenekleri getir"}
+                  </button>
                 ) : (
-                  <Form.Control
-                    size="sm"
-                    type="text"
-                    placeholder={
-                      attr.allowCustom
-                        ? `${attr.name} değerini girin...`
-                        : "Değer ID veya metin girin..."
-                    }
+                  <input
+                    className="form-control form-control-sm"
+                    placeholder={attr.allowCustom ? `${attr.name} değerini yazın` : "Değer girin"}
                     value={entry?.customValue ?? entry?.valueId ?? ""}
-                    onChange={(e) =>
-                      updateEntry(attr.id, { customValue: e.target.value })
-                    }
+                    onChange={(e) => updateEntry(attr.id, { customValue: e.target.value })}
                   />
                 )}
-
                 {hasOptions && attr.allowCustom && (
-                  <Form.Control
-                    size="sm"
-                    type="text"
-                    className="mt-1"
-                    placeholder="veya özel değer yazın..."
+                  <input
+                    className="form-control form-control-sm mt-1"
+                    placeholder="veya listede yoksa özel değer yazın"
                     value={entry?.customValue ?? ""}
-                    onChange={(e) =>
-                      updateEntry(attr.id, {
-                        customValue: e.target.value,
-                        valueId: e.target.value ? undefined : entry?.valueId,
-                      })
-                    }
+                    onChange={(e) => updateEntry(attr.id, { customValue: e.target.value, valueId: e.target.value ? undefined : entry?.valueId })}
                   />
                 )}
-              </Form.Group>
-            </Col>
+              </div>
+            </div>
           );
         })}
-      </Row>
+      </div>
     </div>
   );
 }

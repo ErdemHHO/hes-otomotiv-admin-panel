@@ -1,27 +1,18 @@
-import React from 'react'
+import React from "react";
+import { Navigate } from "react-router-dom";
 
-import { useState,useEffect } from 'react';
-import {useNavigate} from 'react-router-dom' 
-
-import Login from '../components/auth/Login'
-import '../stylesheet/sign-in.css'
+import { useAuth } from "../context/AuthContext";
+import Login from "../components/auth/Login";
 
 function SigninPage() {
-  const [user] = useState(JSON.parse(localStorage.getItem('adminProfile')));
-
-  const navigate=useNavigate();
-
-    useEffect(() => {
-      if (user) {
-      navigate("/");
-      }
-  }, []);
+  const { isAuthenticated } = useAuth();
+  if (isAuthenticated) return <Navigate to="/" replace />;
 
   return (
-    <div className='orta'>
+    <div className="auth-page">
       <Login />
     </div>
-  )
+  );
 }
 
-export default SigninPage
+export default SigninPage;

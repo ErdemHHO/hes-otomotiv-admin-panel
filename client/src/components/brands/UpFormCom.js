@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import * as api from '../../api/index.js';
 import { Form, Button, Container } from 'react-bootstrap';
 import { toast } from 'react-toastify';
+import OriginSelect from '../ui/OriginSelect';
 
 function UpFormCom({ brandSlug, handlePageChange }) {
   const [brand, setBrand] = useState({});
   const [formData, setFormData] = useState({
     name: '',
+    origin: '',
   });
   const [formErrors, setFormErrors] = useState({});
 
@@ -17,6 +19,7 @@ function UpFormCom({ brandSlug, handlePageChange }) {
         setBrand(response.data.brand);
         setFormData({
           name: response.data.brand.name || '',
+          origin: response.data.brand.origin || '',
         });
       } catch (error) {
         console.log(error);
@@ -80,6 +83,12 @@ function UpFormCom({ brandSlug, handlePageChange }) {
             {formErrors.name && (
               <div className='text-danger'>{formErrors.name}</div>
             )}
+          </Form.Group>
+
+          <Form.Group className='mb-3'>
+            <Form.Label>Menşei</Form.Label>
+            <OriginSelect value={formData.origin} onChange={(origin) => setFormData({ ...formData, origin })} />
+            <Form.Text muted>Markanın üretim ülkesi. Trendyol'a gönderirken bu markadaki ürünlerde otomatik seçilir.</Form.Text>
           </Form.Group>
 
           <div className='d-grid gap-2'>

@@ -1,31 +1,29 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  Col,
-  Form,
-  Modal,
-  Row,
-  Spinner,
-  Tab,
-  Table,
-  Tabs,
-} from "react-bootstrap";
+import { Modal } from "react-bootstrap";
 import { toast } from "react-toastify";
+import { FiCheck, FiEdit2, FiPlus, FiRefreshCw, FiSearch, FiTrash2, FiZap } from "react-icons/fi";
+
 import * as mpApi from "../../api/marketplace";
-import {
-  extractApiError,
-  MARKETPLACES,
-  MARKETPLACE_META,
-} from "../../constants/marketplace";
+import { extractApiError, MARKETPLACES, MARKETPLACE_META } from "../../constants/marketplace";
+import PageHeader from "../ui/PageHeader";
+import Notice from "../ui/Notice";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import MappingEditModal from "./MappingEditModal";
+
+function Progress({ label, mapped, total }) {
+  const pct = total ? Math.round((mapped / total) * 100) : 0;
+  return (
+    <div className="mp-progress">
+      <div className="d-flex justify-content-between"><strong>{label}</strong><span>{mapped} / {total} eşleşti</span></div>
+      <div className="progress-line"><div style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
 
 function MarketplaceCom() {
   const [activeMp, setActiveMp] = useState(MARKETPLACES.TRENDYOL);
   const [subTab, setSubTab] = useState("categories"); // "categories" | "brands"
-  const [filterMode, setFilterMode] = useState("all"); // "all" | "mapped" | "unmapped"
+  const [filterMode, setFilterMode] = useState("unmapped"); // "all" | "mapped" | "unmapped"
   const [searchText, setSearchText] = useState("");
 
   const [config, setConfig] = useState(null);
@@ -45,6 +43,8 @@ function MarketplaceCom() {
   const [autoMatchResult, setAutoMatchResult] = useState(null);
   const [selectedSuggestions, setSelectedSuggestions] = useState({});
   const [bulkSaving, setBulkSaving] = useState(false);
+  const [toDelete, setToDelete] = useState(null); // { id, label }
+  const [deleting, setDeleting] = useState(false);
 
   const loadConfig = async () => {
     try {
@@ -76,16 +76,18 @@ function MarketplaceCom() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeMp]);
 
-  const handleDeleteMapping = async (mappingId) => {
-    if (!window.confirm("Bu eşleştirmeyi silmek istediğinize emin misiniz?")) {
-      return;
-    }
+  const handleDeleteMapping = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
     try {
-      const res = await mpApi.deleteMapping(mappingId);
+      const res = await mpApi.deleteMapping(toDelete.id);
       toast.success(res.data?.message || "Eşleştirme silindi.");
+      setToDelete(null);
       loadMappingStatus(activeMp);
     } catch (err) {
       toast.error(extractApiError(err, "Eşleştirme silinemedi."));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -122,11 +124,7 @@ function MarketplaceCom() {
         );
         loadMappingStatus(activeMp);
       } else {
-        toast.info(
-          `${data.matchedCount || 0} tam eşleşme, ${
-            data.unmatchedCount || 0
-          } eşleşmeyen bulundu.`
-        );
+        toast.info(`${data.matchedCount || 0} tam eşleşme, ${data.unmatchedCount || 0} eşleşmeyen bulundu.`);
       }
     } catch (err) {
       toast.error(extractApiError(err, "Otomatik eşleştirme başarısız."));
@@ -191,469 +189,183 @@ function MarketplaceCom() {
   };
 
   const filteredItems = useMemo(() => {
-    const raw =
-      subTab === "categories"
-        ? statusData?.categories || []
-        : statusData?.brands || [];
+    const raw = subTab === "categories" ? statusData?.categories || [] : statusData?.brands || [];
     const q = searchText.trim().toLocaleLowerCase("tr");
-
     return raw.filter((item) => {
       if (filterMode === "mapped" && !item.mapped) return false;
       if (filterMode === "unmapped" && item.mapped) return false;
       if (!q) return true;
-      const remoteParts =
-        subTab === "categories"
-          ? (item.mappings || [])
-              .map((m) => `${m.remoteName || ""} ${m.remoteId || ""}`)
-              .join(" ")
-          : `${item.mapping?.remoteName || ""} ${item.mapping?.remoteId || ""}`;
-      const haystack = `${item.name} ${remoteParts}`.toLocaleLowerCase("tr");
-      return haystack.includes(q);
+      const remoteParts = subTab === "categories"
+        ? (item.mappings || []).map((m) => `${m.remoteName || ""} ${m.remoteId || ""}`).join(" ")
+        : `${item.mapping?.remoteName || ""} ${item.mapping?.remoteId || ""}`;
+      return `${item.name} ${remoteParts}`.toLocaleLowerCase("tr").includes(q);
     });
   }, [statusData, subTab, filterMode, searchText]);
 
   const summary = statusData?.summary;
-  const isConfigured = config?.marketplaces?.[activeMp]?.configured;
+  const meta = MARKETPLACE_META[activeMp];
+  const mpConfig = config?.marketplaces?.[activeMp];
+  const isConfigured = mpConfig?.configured;
+  const totalUnmapped = (summary?.categories?.unmapped || 0) + (summary?.brands?.unmapped || 0);
+  const openEdit = (type, item, editingMapping = null) => setEditModal({ show: true, type, item, editingMapping });
+  const remoteLabel = (m) => m.remoteName || `#${m.remoteId}`;
 
   return (
-    <main className="main col-md-9 ms-sm-auto col-lg-10 px-md-4 pb-5">
-      <div className="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-        <h1 className="h2 mb-0">Pazaryeri Yönetimi &amp; Eşleştirme</h1>
-        {config && (
-          <div className="d-flex flex-wrap gap-2 align-items-center">
-            <Badge
-              bg={config.env === "prod" ? "danger" : "info"}
-              text={config.env === "prod" ? "white" : "dark"}
-            >
-              Ortam: {String(config.env || "").toUpperCase()}
-            </Badge>
-            <Badge bg={config.pollerEnabled ? "success" : "secondary"}>
-              Durum Poller: {config.pollerEnabled ? "Aktif" : "Pasif"}
-            </Badge>
-            <Badge
-              bg={
-                config.marketplaces?.trendyol?.configured
-                  ? "success"
-                  : "warning"
-              }
-              text={
-                config.marketplaces?.trendyol?.configured ? "white" : "dark"
-              }
-            >
-              Trendyol:{" "}
-              {config.marketplaces?.trendyol?.configured
-                ? "Yapılandırıldı"
-                : "Eksik"}
-            </Badge>
-            <Badge
-              bg={
-                config.marketplaces?.hepsiburada?.configured
-                  ? "success"
-                  : "warning"
-              }
-              text={
-                config.marketplaces?.hepsiburada?.configured ? "white" : "dark"
-              }
-            >
-              Hepsiburada:{" "}
-              {config.marketplaces?.hepsiburada?.configured
-                ? "Yapılandırıldı"
-                : "Eksik"}
-            </Badge>
-          </div>
-        )}
-      </div>
-
-      {/* Pazaryeri Sekmeleri */}
-      <Tabs
-        activeKey={activeMp}
-        onSelect={(k) => k && setActiveMp(k)}
-        className="mb-3"
+    <main className="page">
+      <PageHeader
+        title="Pazaryerleri"
+        description="Ürünleri pazaryerine gönderebilmek için kategori ve markalarınızı pazaryerindekilerle eşleştirin. Bunu bir kez yaparsınız."
       >
-        <Tab eventKey={MARKETPLACES.TRENDYOL} title="Trendyol" />
-        <Tab eventKey={MARKETPLACES.HEPSIBURADA} title="Hepsiburada" />
-      </Tabs>
+        <button type="button" className="btn btn-outline-secondary" disabled={loading} onClick={() => loadMappingStatus(activeMp)}>
+          <FiRefreshCw className={loading ? "spin" : ""} aria-hidden="true" /> Yenile
+        </button>
+      </PageHeader>
 
+      <div className="mp-switch mp-switch-page" role="tablist" aria-label="Pazaryeri">
+        {Object.values(MARKETPLACE_META).map((m) => {
+          const c = config?.marketplaces?.[m.key]?.configured;
+          return (
+            <button key={m.key} role="tab" aria-selected={activeMp === m.key} className={activeMp === m.key ? "on" : ""}
+              onClick={() => { setActiveMp(m.key); setFilterMode("unmapped"); }}>
+              {m.label}
+              {config && <span className={`tag ${c ? "tag-green" : "tag-amber"}`}>{c ? "Bağlı" : "Bağlı değil"}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {config?.env === "prod" && isConfigured && (
+        <Notice tone="warning" title="Canlı mağaza bağlı.">
+          Bu ekrandan gönderdiğiniz ürünler doğrudan {meta.label} mağazanızda oluşur. Denemek için sunucuda MARKETPLACE_ENV=stage kullanın.
+        </Notice>
+      )}
       {config && isConfigured === false && (
-        <Alert variant="warning" className="py-2 small">
-          <strong>{MARKETPLACE_META[activeMp].label}</strong> API bilgileri
-          sunucuda tanımlı değil. Manuel ID/isim ile eşleştirme
-          kaydedebilirsiniz; ancak canlı kategori/marka arama ve otomatik
-          eşleştirme için API bilgileri gerekir.
-        </Alert>
+        <Notice tone="warning" title={`${meta.label} API bilgileri tanımlı değil.`}>
+          Elle ID girerek eşleştirme kaydedebilirsiniz. Canlı kategori araması ve otomatik eşleştirme için sunucudaki .env dosyasına API bilgilerini ekleyin.
+        </Notice>
       )}
 
-      {/* Özet Kartları */}
       {summary && (
-        <Row className="g-3 mb-3">
-          <Col md={6}>
-            <Card style={{ height: "auto" }} className="shadow-sm">
-              <Card.Body className="py-3">
-                <div className="d-flex justify-content-between align-items-center">
-                  <div>
-                    <div className="text-muted small">Kategori Eşleştirmesi</div>
-                    <div className="fs-4 fw-bold">
-                      {summary.categories.mapped} / {summary.categories.total}
-                    </div>
-                  </div>
-                  <Badge
-                    bg={summary.categories.unmapped === 0 ? "success" : "warning"}
-                    text={summary.categories.unmapped === 0 ? "white" : "dark"}
-                  >
-                    {summary.categories.unmapped} Eşleşmeyen
-                  </Badge>
-                </div>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col md={6}>
-            <Card style={{ height: "auto" }} className="shadow-sm">
-              <Card.Body className="py-3">
-                <div className="d-flex justify-content-between align-items-center">
-                  <div>
-                    <div className="text-muted small">Marka Eşleştirmesi</div>
-                    <div className="fs-4 fw-bold">
-                      {summary.brands.mapped} / {summary.brands.total}
-                    </div>
-                  </div>
-                  <Badge
-                    bg={summary.brands.unmapped === 0 ? "success" : "warning"}
-                    text={summary.brands.unmapped === 0 ? "white" : "dark"}
-                  >
-                    {summary.brands.unmapped} Eşleşmeyen
-                  </Badge>
-                </div>
-              </Card.Body>
-            </Card>
-          </Col>
-        </Row>
-      )}
-
-      {/* Otomatik Eşleştirme ve Filtre Barı */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 bg-light border rounded p-2 mb-3">
-        <div className="d-flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline-primary"
-            disabled={autoMatchBusy}
-            onClick={() => handleAutoMatch(false)}
-          >
-            {autoMatchBusy ? "Taranıyor..." : "Otomatik Eşleştir (Önizle)"}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={autoMatchBusy}
-            onClick={() => handleAutoMatch(true)}
-          >
-            {autoMatchBusy ? "İşleniyor..." : "Tam Eşleşenleri Otomatik Kaydet"}
-          </Button>
-          {activeMp === MARKETPLACES.HEPSIBURADA && (
-            <Button
-              size="sm"
-              variant="outline-success"
-              disabled={bulkSaving}
-              onClick={handleBulkMatchHbBrands}
-            >
-              Eşleşmeyen HB Markalarını Aynı İsimle Eşle
-            </Button>
-          )}
-        </div>
-        <Button
-          size="sm"
-          variant="outline-secondary"
-          disabled={loading}
-          onClick={() => loadMappingStatus(activeMp)}
-        >
-          Listeyi Yenile
-        </Button>
-      </div>
-
-      {/* Kategori / Marka Alt Sekmeleri ve Filtreler */}
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-        <div className="btn-group btn-group-sm">
-          <Button
-            variant={subTab === "categories" ? "dark" : "outline-dark"}
-            onClick={() => setSubTab("categories")}
-          >
-            Kategoriler ({summary?.categories?.total ?? 0})
-          </Button>
-          <Button
-            variant={subTab === "brands" ? "dark" : "outline-dark"}
-            onClick={() => setSubTab("brands")}
-          >
-            Markalar ({summary?.brands?.total ?? 0})
-          </Button>
-        </div>
-
-        <div className="d-flex flex-wrap gap-2 align-items-center">
-          <div className="btn-group btn-group-sm">
-            <Button
-              variant={filterMode === "all" ? "secondary" : "outline-secondary"}
-              onClick={() => setFilterMode("all")}
-            >
-              Tümü
-            </Button>
-            <Button
-              variant={filterMode === "unmapped" ? "warning" : "outline-secondary"}
-              onClick={() => setFilterMode("unmapped")}
-            >
-              Eşleşmeyenler
-            </Button>
-            <Button
-              variant={filterMode === "mapped" ? "success" : "outline-secondary"}
-              onClick={() => setFilterMode("mapped")}
-            >
-              Eşleşenler
-            </Button>
+        <section className="panel mp-overview">
+          <div className="mp-progress-row">
+            <Progress label="Kategoriler" mapped={summary.categories.mapped} total={summary.categories.total} />
+            <Progress label="Markalar" mapped={summary.brands.mapped} total={summary.brands.total} />
           </div>
-          <Form.Control
-            size="sm"
-            style={{ width: 220 }}
-            placeholder="Ara..."
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Eşleştirme Tablosu */}
-      {loading ? (
-        <div className="text-center py-5">
-          <Spinner animation="border" />
-          <div className="mt-2 text-muted">Eşleştirmeler yükleniyor...</div>
-        </div>
-      ) : (
-        <div className="table-responsive">
-          {subTab === "categories" ? (
-            <Table striped bordered hover size="sm" className="align-middle">
-              <thead className="table-dark">
-                <tr>
-                  <th style={{ width: 220 }}>Yerel Kategori</th>
-                  <th style={{ width: 110 }}>Durum</th>
-                  <th>Eşleşmiş Pazaryeri Kategorileri</th>
-                  <th style={{ width: 120 }} className="text-center">
-                    Ekle
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="text-center text-muted py-4">
-                      Kayıt bulunamadı.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => {
-                    const list = Array.isArray(item.mappings)
-                      ? item.mappings
-                      : [];
-                    return (
-                      <tr key={item.localId}>
-                        <td className="fw-semibold">{item.name}</td>
-                        <td>
-                          {item.mapped ? (
-                            <Badge bg="success">
-                              {list.length} Eşleşme
-                            </Badge>
-                          ) : (
-                            <Badge bg="warning" text="dark">
-                              Eşleşmedi
-                            </Badge>
-                          )}
-                        </td>
-                        <td>
-                          {list.length === 0 ? (
-                            <span className="text-muted small">
-                              Henüz kategori eşleştirmesi yok.
-                            </span>
-                          ) : (
-                            <div className="d-flex flex-column gap-1">
-                              {list.map((m) => (
-                                <div
-                                  key={m._id || m.remoteId}
-                                  className="d-flex flex-wrap justify-content-between align-items-center gap-2 border rounded px-2 py-1 bg-white"
-                                >
-                                  <div className="small">
-                                    <strong>{m.remoteId}</strong> —{" "}
-                                    {m.remoteName || "-"}
-                                    {m.isDefault && (
-                                      <Badge bg="primary" className="ms-2">
-                                        Varsayılan
-                                      </Badge>
-                                    )}
-                                    {m.defaultAttributes?.length > 0 && (
-                                      <Badge
-                                        bg="info"
-                                        text="dark"
-                                        className="ms-1"
-                                      >
-                                        {m.defaultAttributes.length} Özellik
-                                      </Badge>
-                                    )}
-                                    {m.defaults?.vatRate !== undefined && (
-                                      <Badge bg="secondary" className="ms-1">
-                                        KDV %{m.defaults.vatRate}
-                                      </Badge>
-                                    )}
-                                    {m.defaults?.desi !== undefined && (
-                                      <Badge bg="secondary" className="ms-1">
-                                        Desi: {m.defaults.desi}
-                                      </Badge>
-                                    )}
-                                  </div>
-                                  <div className="d-flex gap-1">
-                                    {list.length > 1 && !m.isDefault && (
-                                      <Button
-                                        size="sm"
-                                        variant="outline-secondary"
-                                        className="py-0 px-2"
-                                        onClick={() =>
-                                          handleSetDefaultCategory(
-                                            item.localId,
-                                            m
-                                          )
-                                        }
-                                      >
-                                        Varsayılan Yap
-                                      </Button>
-                                    )}
-                                    <Button
-                                      size="sm"
-                                      variant="outline-primary"
-                                      className="py-0 px-2"
-                                      onClick={() =>
-                                        setEditModal({
-                                          show: true,
-                                          type: "category",
-                                          item,
-                                          editingMapping: m,
-                                        })
-                                      }
-                                    >
-                                      Düzenle
-                                    </Button>
-                                    {m._id && (
-                                      <Button
-                                        size="sm"
-                                        variant="outline-danger"
-                                        className="py-0 px-2"
-                                        onClick={() =>
-                                          handleDeleteMapping(m._id)
-                                        }
-                                      >
-                                        Sil
-                                      </Button>
-                                    )}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td className="text-center">
-                          <Button
-                            size="sm"
-                            variant={item.mapped ? "outline-success" : "primary"}
-                            onClick={() =>
-                              setEditModal({
-                                show: true,
-                                type: "category",
-                                item,
-                                editingMapping: null,
-                              })
-                            }
-                          >
-                            + Ekle
-                          </Button>
-                        </td>
-                      </tr>
-                    );
-                  })
+          <div className="mp-next">
+            {totalUnmapped === 0 ? (
+              <span className="tag tag-green"><FiCheck aria-hidden="true" /> Hepsi eşleşti. Ürünleri gönderebilirsiniz.</span>
+            ) : (
+              <>
+                <span>{totalUnmapped} kayıt eşleşmeyi bekliyor.</span>
+                <button type="button" className="btn btn-primary" disabled={autoMatchBusy || !isConfigured} onClick={() => handleAutoMatch(false)}
+                  title={!isConfigured ? "Otomatik eşleştirme için API bilgileri gerekir" : undefined}>
+                  <FiZap aria-hidden="true" /> {autoMatchBusy ? "Taranıyor…" : "Otomatik eşleştir"}
+                </button>
+                {activeMp === MARKETPLACES.HEPSIBURADA && (summary.brands.unmapped > 0) && (
+                  <button type="button" className="btn btn-outline-secondary" disabled={bulkSaving} onClick={handleBulkMatchHbBrands}>
+                    Markaları aynı isimle eşle
+                  </button>
                 )}
-              </tbody>
-            </Table>
-          ) : (
-            <Table striped bordered hover size="sm" className="align-middle">
-              <thead className="table-dark">
-                <tr>
-                  <th>Yerel Marka</th>
-                  <th>Durum</th>
-                  <th>Remote ID</th>
-                  <th>Remote Adı</th>
-                  <th style={{ width: 170 }} className="text-center">
-                    İşlemler
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="text-center text-muted py-4">
-                      Kayıt bulunamadı.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredItems.map((item) => (
-                    <tr key={item.localId}>
-                      <td className="fw-semibold">{item.name}</td>
-                      <td>
-                        {item.mapped ? (
-                          <Badge bg="success">Eşleşti</Badge>
-                        ) : (
-                          <Badge bg="warning" text="dark">
-                            Eşleşmedi
-                          </Badge>
-                        )}
-                      </td>
-                      <td>{item.mapping?.remoteId ?? "-"}</td>
-                      <td className="small">
-                        {item.mapping?.remoteName || "-"}
-                      </td>
-                      <td className="text-center">
-                        <Button
-                          size="sm"
-                          variant={item.mapped ? "outline-primary" : "primary"}
-                          className="me-1"
-                          onClick={() =>
-                            setEditModal({
-                              show: true,
-                              type: "brand",
-                              item,
-                              editingMapping: item.mapping || null,
-                            })
-                          }
-                        >
-                          {item.mapped ? "Düzenle" : "Eşleştir"}
-                        </Button>
-                        {item.mapping?._id && (
-                          <Button
-                            size="sm"
-                            variant="outline-danger"
-                            onClick={() =>
-                              handleDeleteMapping(item.mapping._id)
-                            }
-                          >
-                            Sil
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </Table>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        </section>
       )}
 
-      {/* Eşleştirme Düzenleme Modalı */}
+      <section className="panel">
+        <div className="panel-toolbar">
+          <div className="seg" role="tablist" aria-label="Eşleştirme türü">
+            <button role="tab" aria-selected={subTab === "categories"} className={subTab === "categories" ? "on" : ""} onClick={() => setSubTab("categories")}>
+              Kategoriler <span className="count-pill">{summary?.categories?.total ?? 0}</span>
+            </button>
+            <button role="tab" aria-selected={subTab === "brands"} className={subTab === "brands" ? "on" : ""} onClick={() => setSubTab("brands")}>
+              Markalar <span className="count-pill">{summary?.brands?.total ?? 0}</span>
+            </button>
+          </div>
+          <div className="seg" role="group" aria-label="Filtre">
+            {[["unmapped", "Eşleşmeyenler"], ["mapped", "Eşleşenler"], ["all", "Tümü"]].map(([k, label]) => (
+              <button key={k} className={filterMode === k ? "on" : ""} aria-pressed={filterMode === k} onClick={() => setFilterMode(k)}>{label}</button>
+            ))}
+          </div>
+          <label className="search-box ms-auto">
+            <FiSearch aria-hidden="true" />
+            <input type="search" value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="Yerel veya pazaryeri adıyla ara" aria-label="Ara" />
+          </label>
+        </div>
+
+        <div className="table-wrap">
+          <table className="grid grid-compact">
+            <thead>
+              <tr>
+                <th style={{ width: "26%" }}>{subTab === "categories" ? "Sizin kategoriniz" : "Sizin markanız"}</th>
+                <th>{meta.label} karşılığı</th>
+                <th className="text-end" style={{ width: 150 }}>İşlemler</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading && Array.from({ length: 6 }, (_, i) => (
+                <tr key={i} aria-hidden="true"><td><span className="skeleton" /></td><td><span className="skeleton" /></td><td><span className="skeleton" /></td></tr>
+              ))}
+
+              {!loading && filteredItems.map((item) => {
+                const type = subTab === "categories" ? "category" : "brand";
+                const list = type === "category" ? (Array.isArray(item.mappings) ? item.mappings : []) : item.mapping ? [item.mapping] : [];
+                return (
+                  <tr key={item.localId}>
+                    <td><strong>{item.name}</strong></td>
+                    <td>
+                      {list.length === 0 ? (
+                        <span className="tag tag-amber">Eşleşmedi</span>
+                      ) : (
+                        <div className="map-list">
+                          {list.map((m) => (
+                            <div key={m._id || m.remoteId} className="map-line">
+                              <span className="mono muted">#{m.remoteId ?? "—"}</span>
+                              <span>{remoteLabel(m)}</span>
+                              {m.isDefault && list.length > 1 && <span className="tag tag-gray">Varsayılan</span>}
+                              {m.defaultAttributes?.length > 0 && <span className="tag tag-gray">{m.defaultAttributes.length} özellik</span>}
+                              {m.defaults?.vatRate !== undefined && <span className="tag tag-gray">KDV %{m.defaults.vatRate}</span>}
+                              {m.defaults?.desi !== undefined && <span className="tag tag-gray">{m.defaults.desi} desi</span>}
+                              <span className="map-line-actions">
+                                {type === "category" && list.length > 1 && !m.isDefault && (
+                                  <button type="button" className="btn btn-link btn-sm p-0" onClick={() => handleSetDefaultCategory(item.localId, m)}>Varsayılan yap</button>
+                                )}
+                                <button type="button" className="icon-btn sm" onClick={() => openEdit(type, item, m)} aria-label={`${item.name}: ${remoteLabel(m)} eşleşmesini düzenle`} title="Düzenle"><FiEdit2 /></button>
+                                {m._id && (
+                                  <button type="button" className="icon-btn sm danger" onClick={() => setToDelete({ id: m._id, label: `${item.name} → ${remoteLabel(m)}` })} aria-label={`${item.name}: ${remoteLabel(m)} eşleşmesini sil`} title="Sil"><FiTrash2 /></button>
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="text-end actions">
+                      {list.length === 0 ? (
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => openEdit(type, item)}>Eşleştir</button>
+                      ) : type === "category" ? (
+                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => openEdit(type, item)}><FiPlus aria-hidden="true" /> Başka kategori</button>
+                      ) : null}
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {!loading && filteredItems.length === 0 && (
+                <tr><td colSpan={3} className="empty-cell">
+                  {searchText ? "Aramayla eşleşen kayıt yok."
+                    : filterMode === "unmapped" ? "Eşleşmeyen kayıt kalmadı. Harika!"
+                    : filterMode === "mapped" ? "Henüz eşleşen kayıt yok." : "Kayıt bulunamadı."}
+                </td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <MappingEditModal
         show={editModal.show}
-        handleClose={() =>
-          setEditModal((prev) => ({ ...prev, show: false }))
-        }
+        handleClose={() => setEditModal((prev) => ({ ...prev, show: false }))}
         marketplace={activeMp}
         type={editModal.type}
         item={editModal.item}
@@ -661,158 +373,85 @@ function MarketplaceCom() {
         onSaved={() => loadMappingStatus(activeMp)}
       />
 
-      {/* Otomatik Eşleştirme Sonuçları Modalı */}
-      <Modal
-        show={Boolean(autoMatchResult)}
-        onHide={() => setAutoMatchResult(null)}
-        size="lg"
-        scrollable
-      >
+      <ConfirmDialog show={Boolean(toDelete)} title="Eşleştirme silinsin mi?" busy={deleting} onConfirm={handleDeleteMapping} onCancel={() => setToDelete(null)}>
+        <strong>{toDelete?.label}</strong> eşleştirmesi silinecek. Bu kategori/markadaki ürünler yeniden eşleştirilene kadar gönderilemez.
+      </ConfirmDialog>
+
+      <Modal show={Boolean(autoMatchResult)} onHide={() => setAutoMatchResult(null)} size="lg" scrollable centered>
         <Modal.Header closeButton>
-          <Modal.Title className="fs-5">
-            Otomatik Eşleştirme Sonuçları ({MARKETPLACE_META[activeMp]?.label})
-          </Modal.Title>
+          <Modal.Title as="h5">Otomatik eşleştirme sonucu ({meta.label})</Modal.Title>
         </Modal.Header>
         <Modal.Body>
           {autoMatchResult && (
             <>
-              <div className="d-flex gap-2 mb-3">
-                <Badge bg="success">
-                  Tam Eşleşme: {autoMatchResult.matchedCount}
-                </Badge>
-                <Badge bg="warning" text="dark">
-                  Eşleşmeyen: {autoMatchResult.unmatchedCount}
-                </Badge>
-                {autoMatchResult.applied && (
-                  <Badge bg="primary">
-                    Kaydedilen: {autoMatchResult.savedCount}
-                  </Badge>
-                )}
-              </div>
-
+              <p className="d-flex gap-2 flex-wrap">
+                <span className="tag tag-green">{autoMatchResult.matchedCount} tam eşleşme</span>
+                <span className="tag tag-amber">{autoMatchResult.unmatchedCount} eşleşmedi</span>
+                {autoMatchResult.applied && <span className="tag tag-gray">{autoMatchResult.savedCount} kaydedildi</span>}
+              </p>
               {autoMatchResult.matched?.length > 0 && (
-                <div className="mb-3">
-                  <h6 className="fw-bold">
-                    Tam Eşleşenler ({autoMatchResult.matched.length})
-                  </h6>
-                  <Table size="sm" bordered className="small">
-                    <thead>
-                      <tr>
-                        <th>Tür</th>
-                        <th>Yerel</th>
-                        <th>Remote</th>
-                      </tr>
-                    </thead>
+                <div className="mb-4">
+                  <h6>Aynı isimle bulunanlar{autoMatchResult.applied ? "" : " (henüz kaydedilmedi)"}</h6>
+                  <table className="grid grid-compact">
+                    <thead><tr><th>Tür</th><th>Sizin kaydınız</th><th>{meta.label} karşılığı</th></tr></thead>
                     <tbody>
-                      {autoMatchResult.matched.map((m, idx) => (
-                        <tr key={idx}>
-                          <td>{m.type === "category" ? "Kategori" : "Marka"}</td>
-                          <td>{m.localName}</td>
-                          <td>
-                            {m.remoteId ? `${m.remoteId} — ` : ""}
-                            {m.remoteName}
-                          </td>
-                        </tr>
+                      {autoMatchResult.matched.map((m, i) => (
+                        <tr key={i}><td>{m.type === "category" ? "Kategori" : "Marka"}</td><td>{m.localName}</td><td>{m.remoteId ? `#${m.remoteId} ` : ""}{m.remoteName}</td></tr>
                       ))}
                     </tbody>
-                  </Table>
+                  </table>
                 </div>
               )}
-
               {autoMatchResult.unmatched?.length > 0 && (
                 <div>
-                  <h6 className="fw-bold">
-                    Öneriler ({autoMatchResult.unmatched.length}) — Seçip Toplu
-                    Kaydedebilirsiniz
-                  </h6>
-                  <Table size="sm" bordered className="small align-middle">
-                    <thead>
-                      <tr>
-                        <th>Tür</th>
-                        <th>Yerel</th>
-                        <th>Öneri Seçimi</th>
-                      </tr>
-                    </thead>
+                  <h6>Elle seçmeniz gerekenler</h6>
+                  <p className="muted small">Her kayıt için en yakın öneriyi seçin; seçtiklerinizi tek seferde kaydedebilirsiniz.</p>
+                  <table className="grid grid-compact">
+                    <thead><tr><th>Tür</th><th>Sizin kaydınız</th><th>Öneri</th></tr></thead>
                     <tbody>
                       {autoMatchResult.unmatched.map((u) => {
                         const key = `${u.type}:${u.localId}`;
                         const current = selectedSuggestions[key];
                         return (
                           <tr key={key}>
-                            <td>
-                              {u.type === "category" ? "Kategori" : "Marka"}
-                            </td>
+                            <td>{u.type === "category" ? "Kategori" : "Marka"}</td>
                             <td>{u.localName}</td>
                             <td>
-                              {u.error ? (
-                                <span className="text-danger">{u.error}</span>
-                              ) : u.suggestions?.length > 0 ? (
-                                <Form.Select
-                                  size="sm"
-                                  value={current?.remoteId ?? ""}
+                              {u.error ? <span className="text-red">{u.error}</span> : u.suggestions?.length > 0 ? (
+                                <select className="form-select form-select-sm" value={current?.remoteId ?? ""} aria-label={`${u.localName} için öneri`}
                                   onChange={(e) => {
                                     const val = e.target.value;
-                                    if (!val) {
-                                      handlePickSuggestion(key, null);
-                                      return;
-                                    }
-                                    const found = u.suggestions.find(
-                                      (s) => String(s.id) === val
-                                    );
-                                    if (found) {
-                                      handlePickSuggestion(key, {
-                                        marketplace: activeMp,
-                                        type: u.type,
-                                        localId: u.localId,
-                                        remoteId: found.id,
-                                        remoteName: found.path || found.name,
-                                      });
-                                    }
-                                  }}
-                                >
+                                    if (!val) return handlePickSuggestion(key, null);
+                                    const found = u.suggestions.find((x) => String(x.id) === val);
+                                    if (found) handlePickSuggestion(key, { marketplace: activeMp, type: u.type, localId: u.localId, remoteId: found.id, remoteName: found.path || found.name });
+                                  }}>
                                   <option value="">Seçilmedi</option>
-                                  {u.suggestions.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                      {s.id} — {s.path || s.name}
-                                    </option>
-                                  ))}
-                                </Form.Select>
-                              ) : (
-                                <span className="text-muted">Öneri yok</span>
-                              )}
+                                  {u.suggestions.map((x) => <option key={x.id} value={x.id}>{x.path || x.name}</option>)}
+                                </select>
+                              ) : <span className="muted">Öneri yok</span>}
                             </td>
                           </tr>
                         );
                       })}
                     </tbody>
-                  </Table>
+                  </table>
                 </div>
               )}
             </>
           )}
         </Modal.Body>
         <Modal.Footer>
-          {Object.keys(selectedSuggestions).length > 0 && (
-            <Button
-              size="sm"
-              variant="success"
-              disabled={bulkSaving}
-              onClick={handleBulkSaveSuggestions}
-            >
-              {bulkSaving
-                ? "Kaydediliyor..."
-                : `Seçilen Önerileri Kaydet (${
-                    Object.keys(selectedSuggestions).length
-                  })`}
-            </Button>
+          {autoMatchResult && !autoMatchResult.applied && autoMatchResult.matchedCount > 0 && (
+            <button type="button" className="btn btn-primary" disabled={autoMatchBusy} onClick={() => handleAutoMatch(true)}>
+              {autoMatchBusy ? "Kaydediliyor…" : `${autoMatchResult.matchedCount} tam eşleşmeyi kaydet`}
+            </button>
           )}
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => setAutoMatchResult(null)}
-          >
-            Kapat
-          </Button>
+          {Object.keys(selectedSuggestions).length > 0 && (
+            <button type="button" className="btn btn-primary" disabled={bulkSaving} onClick={handleBulkSaveSuggestions}>
+              {bulkSaving ? "Kaydediliyor…" : `Seçilen ${Object.keys(selectedSuggestions).length} öneriyi kaydet`}
+            </button>
+          )}
+          <button type="button" className="btn btn-outline-secondary" onClick={() => setAutoMatchResult(null)}>Kapat</button>
         </Modal.Footer>
       </Modal>
     </main>

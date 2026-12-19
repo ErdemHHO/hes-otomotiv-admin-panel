@@ -77,3 +77,13 @@ export const refreshProductListing = (productId, mp) =>
 
 export const bulkPublishProducts = (mp, productIds = []) =>
   API.post(`${MP_BASE}/${mp}/publish`, { productIds });
+
+export const getListingsSummary = () => API.get(`${MP_BASE}/summary`);
+
+export const getAllListingStatuses = () => API.get(`${MP_BASE}/listings-all`);
+
+export const uploadMarketplaceImages = (files = []) => {
+  const fd = new FormData();
+  files.forEach((f) => fd.append("images", f));
+  return API.post(`${MP_BASE}/images`, fd);
+};
