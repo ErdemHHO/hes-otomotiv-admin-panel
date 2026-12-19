@@ -7,7 +7,13 @@ const url4 = "/api/product";
 const url5 = "/api/brand";
 const url6 = "/api/admin";
 
-const API = axios.create({ baseURL: "https://server.hes-otomotiv.com" });
+const API_BASE_URL =
+  process.env.REACT_APP_API_URL ||
+  (window.location.hostname === "localhost"
+    ? "http://localhost:4000"
+    : "https://server.hes-otomotiv.com");
+
+export const API = axios.create({ baseURL: API_BASE_URL });
 
 API.interceptors.request.use((req) => {
   if (localStorage.getItem("adminProfile")) {
@@ -69,4 +75,4 @@ export const adminGuncelle = (id, formData) =>
 export const adminSil = (id) => API.delete(`${url6}/${id}`);
 
 export const adminGirisYap = (formData) =>
-  axios.post("https://server.hes-otomotiv.com/api/admin/signin", formData);
+  axios.post(`${API_BASE_URL}/api/admin/signin`, formData);

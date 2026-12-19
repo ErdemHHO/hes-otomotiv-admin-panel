@@ -11,6 +11,7 @@ import Categories from './pages/Categories';
 import SigninPage from './pages/SigninPage';
 import Home from './pages/Home';
 import Admins from './pages/Admins';
+import Marketplace from './pages/Marketplace';
 
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
         <Route path="/arabalar" element={<Cars />} />
         <Route path="/markalar" element={<Brands />} />
         <Route path="/urunler" element={<Products />} />
+        <Route path="/pazaryerleri" element={<Marketplace />} />
         <Route path="/adminler" element={<Admins />} />
       </Routes>
     </BrowserRouter>

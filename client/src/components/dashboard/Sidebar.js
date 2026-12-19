@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import * as actionType from '../../constants/actionTypes';
 import { FiLogOut } from 'react-icons/fi';
 import { SiHomeassistant, SiBrandfolder, SiBmw } from 'react-icons/si';
-import { BiCategoryAlt } from 'react-icons/bi';
+import { BiCategoryAlt, BiStore } from 'react-icons/bi';
 import {GrUserAdmin} from 'react-icons/gr';
 import {BsFillBagCheckFill} from 'react-icons/bs';
 import {TbBrandSteam} from 'react-icons/tb';
@@ -14,7 +14,11 @@ function Sidebar() {
   const [user, setUser] = useState(JSON.parse(localStorage.getItem('AdminProfile')));
 
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
+
+  const navLinkClass = (path) =>
+    location.pathname === path ? "nav-link active" : "nav-link";
 
   const logout = () => {
     dispatch({ type: actionType.ADMINLOGOUT });
@@ -32,7 +36,7 @@ function Sidebar() {
           <div className="position-sticky sidebar-sticky">
             <ul className="nav flex-column mt-3">
               <li className="nav-item">
-                <Link className="nav-link active" aria-current="page" to="/">
+                <Link className={navLinkClass("/")} aria-current="page" to="/">
                   <span data-feather="home" className="align-text-bottom mx-3">
                     <SiHomeassistant size={24} />
                   </span>
@@ -40,7 +44,7 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/kategoriler">
+                <Link className={navLinkClass("/kategoriler")} to="/kategoriler">
                   <span data-feather="file" className="align-text-bottom mx-3">
                     <BiCategoryAlt size={24} />
                   </span>
@@ -48,7 +52,7 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/markalar">
+                <Link className={navLinkClass("/markalar")} to="/markalar">
                   <span data-feather="shopping-cart" className="align-text-bottom mx-3">
                     <SiBrandfolder size={24} />
                   </span>
@@ -56,7 +60,7 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/seriler">
+                <Link className={navLinkClass("/seriler")} to="/seriler">
                   <span data-feather="shopping-cart" className="align-text-bottom mx-3">
                     <TbBrandSteam size={24} />
                   </span>
@@ -64,7 +68,7 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/arabalar">
+                <Link className={navLinkClass("/arabalar")} to="/arabalar">
                   <span data-feather="users" className="align-text-bottom mx-3">
                     <SiBmw size={24} />
                   </span>
@@ -72,7 +76,7 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/urunler">
+                <Link className={navLinkClass("/urunler")} to="/urunler">
                   <span data-feather="bar-chart-2" className="align-text-bottom mx-3">
                     <BsFillBagCheckFill size={24} />
                   </span>
@@ -80,7 +84,15 @@ function Sidebar() {
                 </Link>
               </li>
               <li className="nav-item">
-                <Link className="nav-link" to="/adminler">
+                <Link className={navLinkClass("/pazaryerleri")} to="/pazaryerleri">
+                  <span data-feather="shopping-bag" className="align-text-bottom mx-3">
+                    <BiStore size={24} />
+                  </span>
+                  Pazaryerleri
+                </Link>
+              </li>
+              <li className="nav-item">
+                <Link className={navLinkClass("/adminler")} to="/adminler">
                   <span data-feather="layers" className="align-text-bottom mx-3">
                       <GrUserAdmin size={24} />
                   </span>
