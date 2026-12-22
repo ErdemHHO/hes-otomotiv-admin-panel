@@ -5,7 +5,7 @@ import { toast } from 'react-toastify';
 import OriginSelect from '../ui/OriginSelect';
 
 function UpFormCom({ brandSlug, handlePageChange }) {
-  const [brand, setBrand] = useState({});
+  const [, setBrand] = useState({});
   const [formData, setFormData] = useState({
     name: '',
     origin: '',
