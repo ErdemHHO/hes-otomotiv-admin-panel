@@ -32,10 +32,11 @@ const fromEffective = (e = {}) => ({
 
 const num = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
 
-const LIST_MARKUP = 1.2;
-const autoList = (sale) => Math.ceil(Number(sale) * LIST_MARKUP / 10 - 1e-9) * 10;
+// Yalnızca sunucudan fiyat kuralı gelmezse kullanılan yedek değerler (asıl kaynak: /api/marketplace/config → pricing)
+const FALLBACK_PRICING = { minPriceMarkup: 1.3, listPriceMarkup: 1.2 };
+const autoList = (sale, markup = FALLBACK_PRICING.listPriceMarkup) => Math.ceil(Number(sale) * markup / 10 - 1e-9) * 10;
 
-function toPayload(form, mp, brandOrigin = "") {
+function toPayload(form, mp, brandOrigin = "", listMarkup = FALLBACK_PRICING.listPriceMarkup) {
   const payload = {
     barcode: form.barcode?.trim() || undefined, title: form.title?.trim() || undefined,
     description: form.description ?? undefined, categoryId: num(form.categoryId),
@@ -49,7 +50,7 @@ function toPayload(form, mp, brandOrigin = "") {
     payload.brandId = num(form.brandId);
     // Liste fiyatı otomatik değerle aynıysa gönderme: sunucu satış fiyatının %20 fazlasını kendisi hesaplar
     const list = num(form.listPrice);
-    payload.listPrice = list !== undefined && Math.abs(list - autoList(form.salePrice)) > 0.005 ? list : undefined;
+    payload.listPrice = list !== undefined && Math.abs(list - autoList(form.salePrice, listMarkup)) > 0.005 ? list : undefined;
     // Markanın menşeiyle aynıysa ürüne özel kayıt tutma; marka değişirse ürün de güncel kalsın
     const origin = form.origin ? String(form.origin).trim().toUpperCase() : "";
     payload.origin = origin && origin === brandOrigin ? "" : origin || undefined;
@@ -154,11 +155,12 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const meta = MARKETPLACE_META[activeMp];
   const isTy = activeMp === MARKETPLACES.TRENDYOL;
   const configured = config?.marketplaces?.[activeMp]?.configured;
+  const pricing = { ...FALLBACK_PRICING, ...(config?.pricing || {}) };
   const categoryOptions = mpData.categoryOptions || [];
   const locked = LOCKED_STATUSES.includes(listing?.status);
 
   const minPrice = mpData.effectiveSettings?.minSalePrice
-    || (Number(product?.sellingPrice) > 0 ? Math.ceil(product.sellingPrice * 1.3 * 100 - 1e-9) / 100 : 0);
+    || (Number(product?.sellingPrice) > 0 ? Math.ceil(product.sellingPrice * pricing.minPriceMarkup * 100 - 1e-9) / 100 : 0);
   const suggestedPrice = mpData.effectiveSettings?.suggestedSalePrice || (minPrice > 0 ? Math.ceil(minPrice / 10 - 1e-9) * 10 : 0);
   const belowMin = minPrice > 0 && Number(form.salePrice) > 0 && Number(form.salePrice) + 1e-9 < minPrice;
 
@@ -245,11 +247,11 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   };
 
   const saveDraft = async () => {
-    const res = await run("save", () => mpApi.updateListingDraft(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin)), () => "Taslak kaydedildi.");
+    const res = await run("save", () => mpApi.updateListingDraft(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin, pricing.listPriceMarkup)), () => "Taslak kaydedildi.");
     if (res) { announceRemembered(res.data?.listing?.remembered); await loadDetail(); onUpdated?.(); }
   };
   const validate = async () => {
-    const res = await run("preview", () => mpApi.previewProductListing(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin)));
+    const res = await run("preview", () => mpApi.previewProductListing(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin, pricing.listPriceMarkup)));
     if (res) {
       setPreview(res.data);
       (res.data.valid ? toast.success : toast.warning)(res.data.valid ? "Doğrulama başarılı, gönderime hazır." : `${res.data.errors?.length || 0} sorun bulundu.`);
@@ -258,7 +260,7 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const publish = async () => {
     setBusy("publish");
     try {
-      const draft = await mpApi.updateListingDraft(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin));
+      const draft = await mpApi.updateListingDraft(product._id, activeMp, toPayload(form, activeMp, mpData.effectiveSettings?.brandOrigin, pricing.listPriceMarkup));
       announceRemembered(draft.data?.listing?.remembered);
       const res = await mpApi.publishProductListing(product._id, activeMp);
       toast.success(res.data?.message || `${meta.label}'a gönderildi.`);
@@ -279,9 +281,9 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const jump = (id) => bodyRef.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   // Liste fiyatı elle değiştirilmediyse satış fiyatını izler (satış x 1,2)
   const changeSalePrice = (value) => {
-    const wasAuto = !form.listPrice || Math.abs(Number(form.listPrice) - autoList(form.salePrice)) <= 0.005;
+    const wasAuto = !form.listPrice || Math.abs(Number(form.listPrice) - autoList(form.salePrice, pricing.listPriceMarkup)) <= 0.005;
     setField("salePrice", value);
-    if (isTy && wasAuto && Number(value) > 0) setField("listPrice", autoList(value));
+    if (isTy && wasAuto && Number(value) > 0) setField("listPrice", autoList(value, pricing.listPriceMarkup));
   };
   const priceHint = Number(form.salePrice) > 0 && product?.costPrice != null
     ? `Maliyet ${product.costPrice} ₺ → marj %${Math.round(((form.salePrice - product.costPrice) / form.salePrice) * 100)}` : undefined;
