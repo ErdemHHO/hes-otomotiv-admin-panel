@@ -1,98 +1,86 @@
-import React,{useState} from 'react'
-import Button from 'react-bootstrap/Button';
-import Form from 'react-bootstrap/Form';
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { toast } from "react-toastify";
+import { FiMail, FiLock } from "react-icons/fi";
 
-import {useDispatch} from 'react-redux'
-import {useNavigate} from 'react-router-dom' 
-import { toast,ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-
-import {adminSignin} from '../../actions/adminAuth'
-
+import { useAuth } from "../../context/AuthContext";
 
 function Login() {
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [busy, setBusy] = useState(false);
 
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const { signIn } = useAuth();
+  const navigate = useNavigate();
 
-  const dispatch=useDispatch();
-  const navigate=useNavigate();
-
-  
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     try {
-      const response = await dispatch(adminSignin(formData, navigate));
-      if (response && response.success) {
-        toast.success(response.message, {
-          position: toast.POSITION.TOP_CENTER,
-          autoClose: 2000,
-        });
-      } else {
-        toast.error(response.message, {
-          position: toast.POSITION.TOP_CENTER,
-          autoClose: 2000,
-        });
-      }
+      await signIn(formData);
+      navigate("/", { replace: true });
     } catch (error) {
-      toast.error(error.message, {
-        position: toast.POSITION.TOP_CENTER,
-        autoClose: 2000,
-      });
+      toast.error(error.message);
+      setBusy(false);
     }
   };
-  
 
-  const handleChange = (event) => {
-    const { name, value } = event.target;
-    setFormData((prevFormData) => ({
-      ...prevFormData,
-      [name]: value,
-    }));
-  };
-
+  const handleChange = ({ target: { name, value } }) =>
+    setFormData((prev) => ({ ...prev, [name]: value }));
 
   return (
-    <div>
-      <main className="form-signin w-100 m-auto">
-      <Form onSubmit={handleSubmit}>
-        <img className="mb-4" src="images/HES-OTOMOTIV-LOGO1.png" alt="hes-otomotiv-logo" width="320" height="150" />
-        <h1 className="h3 mb-3 fw-normal">Admin Giriş</h1>
+    <form className="auth-card" onSubmit={handleSubmit} noValidate>
+      <img
+        src="/images/HES-OTOMOTIV-LOGO1.png"
+        alt="HES Otomotiv"
+        className="auth-logo"
+      />
+      <h1 className="auth-title">Yönetim Paneli</h1>
+      <p className="auth-sub">Devam etmek için hesabınızla giriş yapın.</p>
 
-        <Form.Group className="form-floating" controlId="formBasicEmail">
-          <Form.Control 
+      <label className="field" htmlFor="login-email">
+        <span>E-Posta</span>
+        <div className="field-input">
+          <FiMail aria-hidden="true" />
+          <input
+            id="login-email"
             type="email"
-            name="email" 
-            placeholder="name@example.com"
+            name="email"
+            autoComplete="username"
+            placeholder="ornek@hes-otomotiv.com"
             value={formData.email}
-            onChange={handleChange} 
+            onChange={handleChange}
+            required
           />
-          <Form.Label>E-Posta</Form.Label>
-        </Form.Group>
+        </div>
+      </label>
 
-        <Form.Group className="form-floating" controlId="formBasicPassword">
-          <Form.Control 
-          type="password"
-          name="password" 
-          placeholder="Password"
-          value={formData.password}
-          onChange={handleChange} 
+      <label className="field" htmlFor="login-password">
+        <span>Şifre</span>
+        <div className="field-input">
+          <FiLock aria-hidden="true" />
+          <input
+            id="login-password"
+            type="password"
+            name="password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            value={formData.password}
+            onChange={handleChange}
+            required
           />
-          <Form.Label>Şifre</Form.Label>
-        </Form.Group>
+        </div>
+      </label>
 
-        <Button 
-          className="w-100 btn btn-lg btn-primary" 
-          variant="primary" 
-          type="submit" 
-          disabled={!formData.email || !formData.password} 
-          onClick={handleSubmit}
-        >
-          Giriş Yap
-        </Button>
-      </Form>
-      </main>
-    </div>
-  )
+      <button
+        className="btn btn-primary w-100 mt-2"
+        type="submit"
+        disabled={busy || !formData.email || !formData.password}
+      >
+        {busy ? "Giriş yapılıyor…" : "Giriş Yap"}
+      </button>
+    </form>
+  );
 }
 
-export default Login
+export default Login;

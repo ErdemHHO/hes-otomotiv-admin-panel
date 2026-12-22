@@ -7,7 +7,13 @@ const url4 = "/api/product";
 const url5 = "/api/brand";
 const url6 = "/api/admin";
 
-const API = axios.create({ baseURL: "https://server.hes-otomotiv.com" });
+const API_BASE_URL =
+  process.env.REACT_APP_API_URL ||
+  (window.location.hostname === "localhost"
+    ? "http://localhost:4000"
+    : "https://server.hes-otomotiv.com");
+
+export const API = axios.create({ baseURL: API_BASE_URL });
 
 API.interceptors.request.use((req) => {
   if (localStorage.getItem("adminProfile")) {
@@ -17,6 +23,26 @@ API.interceptors.request.use((req) => {
   }
   return req;
 });
+
+// Token geçersiz/süresi dolmuşsa oturumu temizleyip giriş sayfasına yönlendir
+const AUTH_ERROR_MESSAGES = ["Yetkilendirilmemis islem", "Token gerekli"];
+API.interceptors.response.use(
+  (res) => res,
+  (error) => {
+    const status = error.response?.status;
+    const message = error.response?.data?.message;
+    if (
+      status === 401 ||
+      (status === 400 && AUTH_ERROR_MESSAGES.includes(message))
+    ) {
+      localStorage.removeItem("adminProfile");
+      if (window.location.pathname !== "/signin") {
+        window.location.assign("/signin");
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export const kategorileriGetir = () => API.get(url1);
 export const kategoriGetir = (id) => API.get(`${url1}/${id}`);
@@ -69,4 +95,8 @@ export const adminGuncelle = (id, formData) =>
 export const adminSil = (id) => API.delete(`${url6}/${id}`);
 
 export const adminGirisYap = (formData) =>
-  axios.post("https://server.hes-otomotiv.com/api/admin/signin", formData);
+  axios.post(`${API_BASE_URL}/api/admin/signin`, formData);
+
+export const dashboardGetir = () => API.get("/api/dashboard");
+
+export const kullanimSayilariGetir = () => API.get("/api/dashboard/usage");

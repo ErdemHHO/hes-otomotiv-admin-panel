@@ -1,119 +1,71 @@
-import React,{useState,useEffect} from 'react'
-import * as api from "../../api/index.js";
-import {Container,Row,Col,Card} from 'react-bootstrap';
+import React, { useMemo } from "react";
+import { FiRefreshCw } from "react-icons/fi";
 
-function HomeCom() {
-  const [totalProducts, setTotalProducts] = useState(null);
-  
-  useEffect(() => {
-    const getTotalProducts = async () => {
-      try {
-        const response = await api.urunToplamlarıGetir();
-        setTotalProducts(response.data);
-      } catch (error) {
-        console.log(error);
-      }
-    };
-    getTotalProducts();
-  }, []);
+import { dashboardGetir } from "../../api";
+import { getMarketplaceConfig } from "../../api/marketplace";
+import { useApi } from "../../hooks/useApi";
+import PageHeader from "../ui/PageHeader";
+import Notice from "../ui/Notice";
+import { AttentionPanel, MarketplaceCoverage, StockValueHero } from "./panels";
+import { BreakdownChart, IntakeChart, PriceBandsChart, StockHealthChart } from "./charts";
 
-
+function DashboardSkeleton() {
   return (
-    <div>
-      <main className="main col-md-9 ms-sm-auto col-lg-10 px-md-4">
-        <div className="text-center align-items-center pt-5 pb-2 mb-3 border-bottom">
-          <div>
-            <h2 className='text-center h2'>HES OTOMOTİV ADMİN PANELİ </h2>
-          </div>
-        </div>
-        
-
-      <Container>
-        <Row>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Toplam Ürün Kalem Sayısı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalProductTypes}
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Adet Ürün Çeşidi Kayıtlı</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2 ' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Toplam Ürün Stok Sayısı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalProducts}
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Adet Stoklarımızda Ürün Bulunuyor</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Aktif Ürün Sayısı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalActiveProducts}
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Adet Aktif Ürün Bulunuyor</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Pasif Ürün Sayısı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalPassiveProducts}
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Adet Ürün Pasif Durumda</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Kayıtlı Ürünlerin Toplam Maliyet Fiyatı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalCostPrice}.00 ₺
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Toplam Maliyet Fiyatı</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-          <Col className='text-center d-flex justify-content-center mt-2 p-2' xl={6}>
-            <Card border="primary" style={{ width: '18rem' }}>
-              <Card.Header className='fw-bold'>Kayıtlı Ürünlerin Toplam Satış Fiyatı</Card.Header>
-              <Card.Body>
-                <Card.Text className='card-text'>
-                  {totalProducts?.totalSalesPrice}.00 ₺
-                </Card.Text>
-                <Card.Footer>
-                  <small className="text-muted">Toplam Satış Fiyatı</small>
-                </Card.Footer>
-              </Card.Body>
-            </Card>
-          </Col>
-        </Row>
-      </Container>
-
-      </main>
+    <div className="dash-grid" aria-busy="true" aria-label="Yükleniyor">
+      <div className="panel hero skel-block span-12" />
+      <div className="panel skel-block span-7" />
+      <div className="panel skel-block span-5" />
     </div>
-  )
+  );
 }
 
-export default HomeCom
+function HomeCom() {
+  const dash = useApi(dashboardGetir);
+  const config = useApi(getMarketplaceConfig);
+  // Eski/uyumsuz sunucu cevabı (ör. /api/dashboard henüz yok) geçerli veri sayılmaz
+  const d = dash.data?.totals ? dash.data : null;
+  const failed = Boolean(dash.error) || (!dash.loading && !d);
+
+  const failures = useMemo(
+    () => (d?.marketplace?.recent || []).filter((r) => r.status === "failed" || r.status === "rejected"),
+    [d]
+  );
+
+  return (
+    <main className="page">
+      <PageHeader title="Genel bakış" description="Stok değeri, dağılım ve pazaryeri durumu tek ekranda.">
+        <button type="button" className="btn btn-outline-secondary" onClick={() => { dash.reload(); config.reload(); }} disabled={dash.loading}>
+          <FiRefreshCw className={dash.loading ? "spin" : ""} aria-hidden="true" /> Yenile
+        </button>
+      </PageHeader>
+
+      {failed && (
+        <Notice tone="danger" title="Panel verileri alınamadı.">
+          Sunucuya ulaşılamıyor, oturumunuz sona ermiş ya da sunucu güncel sürümde çalışmıyor olabilir. Sunucuyu yeniden başlatıp sayfayı yenileyin.
+        </Notice>
+      )}
+
+      {dash.loading && !d && <DashboardSkeleton />}
+
+      {d && (
+        <div className="dash-grid">
+          <div className="span-12">
+            <StockValueHero totals={d.totals} thinMarginCount={d.thinMargin.count} />
+          </div>
+          <div className="span-7"><BreakdownChart byCategory={d.byCategory} byBrand={d.byBrand} /></div>
+          <div className="span-5"><StockHealthChart stockHealth={d.stockHealth} /></div>
+          <div className="span-5"><PriceBandsChart priceBands={d.priceBands} /></div>
+          <div className="span-7"><IntakeChart monthly={d.monthly} /></div>
+          <div className="span-7">
+            <AttentionPanel lowStock={d.lowStock} lowStockLimit={d.lowStockLimit} thinMargin={d.thinMargin} failures={failures} />
+          </div>
+          <div className="span-5">
+            <MarketplaceCoverage summary={d.marketplace} config={config.data} activeProducts={d.totals.active} />
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+export default HomeCom;

@@ -6,7 +6,7 @@ import Dropzone from 'react-dropzone';
 import { FiUpload, FiX } from 'react-icons/fi';
 
 function UpFormCom({ handlePageChange, carSlug }) {
-  const [car, setCar] = useState({});
+  const [, setCar] = useState({});
   const [series, setSeries] = useState([]);
   const [formCarData, setFormCarData] = useState({
     name: '',

@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Modal, Form, Button } from 'react-bootstrap';
 import { toast } from 'react-toastify';
 import * as api from '../../api/index.js';
+import { useAuth } from '../../context/AuthContext';
 
 function BuldPriceUpdateModal({ show, handleClose }) {
 
-  const [user] = useState(JSON.parse(localStorage.getItem('adminProfile')));
+  const { isSuperAdmin } = useAuth();
 
   const [formPercentage, setFormPercentage] = useState({
     percentage: '',
@@ -37,7 +38,7 @@ function BuldPriceUpdateModal({ show, handleClose }) {
           <Modal.Header closeButton>
             <Modal.Title>Toplu Fiyat Güncelleyin</Modal.Title>
           </Modal.Header>
-      {user?.result?.isSuperAdmin ? (
+      {isSuperAdmin ? (
           <div>
             <Modal.Body>
               <p>

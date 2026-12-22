@@ -24,3 +24,10 @@ mongod.lock
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Build output
+/build/
+
+# Local env files
+.env
+.env.local

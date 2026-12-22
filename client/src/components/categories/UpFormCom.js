@@ -4,7 +4,7 @@ import { Form, Button, Container } from 'react-bootstrap';
 import { toast } from 'react-toastify';
 
 function UpFormCom({ categorySlug, handlePageChange }) {
-  const [category, setCategory] = useState({});
+  const [, setCategory] = useState({});
   const [formData, setFormData] = useState({
     name: '',
   });
