@@ -33,7 +33,7 @@ const fromEffective = (e = {}) => ({
 const num = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
 
 // Yalnızca sunucudan fiyat kuralı gelmezse kullanılan yedek değerler (asıl kaynak: /api/marketplace/config → pricing)
-const FALLBACK_PRICING = { minPriceMarkup: 1.3, listPriceMarkup: 1.2 };
+const FALLBACK_PRICING = { minPriceMarkup: 1.4, listPriceMarkup: 1.2 };
 const autoList = (sale, markup = FALLBACK_PRICING.listPriceMarkup) => Math.ceil(Number(sale) * markup / 10 - 1e-9) * 10;
 
 function toPayload(form, mp, brandOrigin = "", listMarkup = FALLBACK_PRICING.listPriceMarkup) {
@@ -63,7 +63,7 @@ function toPayload(form, mp, brandOrigin = "", listMarkup = FALLBACK_PRICING.lis
 }
 
 /** Gönderime hazırlık kontrol listesi */
-function buildChecklist(form, mp, missingAttrs, product, minPrice) {
+function buildChecklist(form, mp, missingAttrs, product, minPrice, markupPct) {
   const ty = mp === MARKETPLACES.TRENDYOL;
   const filled = (v) => String(v ?? "").trim() !== "";
   const items = [
@@ -74,7 +74,7 @@ function buildChecklist(form, mp, missingAttrs, product, minPrice) {
     { key: "description", label: "Açıklama", ok: filled(form.description), target: "sec-icerik" },
     { key: "photo", label: "Fotoğraf", ok: form.customImages.length > 0 || (product?.image_urls?.length || 0) > 0, target: "sec-foto" },
     { key: "barcode", label: "Barkod", ok: filled(form.barcode), target: "sec-icerik" },
-    { key: "price", label: minPrice && Number(form.salePrice) > 0 && Number(form.salePrice) < minPrice ? "Satış fiyatı sitenin %30 üzerinde olmalı" : ty ? "Satış ve liste fiyatı" : "Satış fiyatı", ok: Number(form.salePrice) > 0 && (!minPrice || Number(form.salePrice) + 1e-9 >= minPrice) && (!ty || Number(form.listPrice) >= Number(form.salePrice)), target: "sec-fiyat" },
+    { key: "price", label: minPrice && Number(form.salePrice) > 0 && Number(form.salePrice) < minPrice ? `Satış fiyatı sitenin en az %${markupPct} üzerinde olmalı` : ty ? "Satış ve liste fiyatı" : "Satış fiyatı", ok: Number(form.salePrice) > 0 && (!minPrice || Number(form.salePrice) + 1e-9 >= minPrice) && (!ty || Number(form.listPrice) >= Number(form.salePrice)), target: "sec-fiyat" },
     { key: "stock", label: "Stok", ok: form.quantity !== "" && Number(form.quantity) >= 0, target: "sec-fiyat" },
   ];
   if (ty) items.push({ key: "origin", label: "Menşei (2 harfli ülke kodu)", ok: /^[A-Z]{2}$/.test(String(form.origin || "").trim().toUpperCase()), target: "sec-gonderim" });
@@ -160,12 +160,13 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const categoryOptions = mpData.categoryOptions || [];
   const locked = LOCKED_STATUSES.includes(listing?.status);
 
+  const markupPct = Math.round((pricing.minPriceMarkup - 1) * 100);
   const minPrice = mpData.effectiveSettings?.minSalePrice
     || (Number(product?.sellingPrice) > 0 ? Math.ceil(product.sellingPrice * pricing.minPriceMarkup * 100 - 1e-9) / 100 : 0);
   const suggestedPrice = mpData.effectiveSettings?.suggestedSalePrice || (minPrice > 0 ? Math.ceil(minPrice / 10 - 1e-9) * 10 : 0);
   const belowMin = minPrice > 0 && Number(form.salePrice) > 0 && Number(form.salePrice) + 1e-9 < minPrice;
 
-  const checklist = useMemo(() => buildChecklist(form, activeMp, missingAttrs, product, minPrice), [form, activeMp, missingAttrs, product, minPrice]);
+  const checklist = useMemo(() => buildChecklist(form, activeMp, missingAttrs, product, minPrice, markupPct), [form, activeMp, missingAttrs, product, minPrice, markupPct]);
   const doneCount = checklist.filter((c) => c.ok).length;
   const ready = doneCount === checklist.length;
 
@@ -460,7 +461,7 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
                 <span>Sitedeki satış fiyatınız <strong>{tl.format(product?.sellingPrice || 0)}</strong></span>
                 <span>Stok <strong>{product?.stock ?? "—"}</strong></span>
                 {minPrice > 0 && (
-                  <span>En düşük {meta.label} fiyatı <strong>{tl.format(suggestedPrice || minPrice)}</strong> <span className="muted">(siteden en az %30 fazla)</span></span>
+                  <span>En düşük {meta.label} fiyatı <strong>{tl.format(suggestedPrice || minPrice)}</strong> <span className="muted">(siteden en az %{markupPct} fazla)</span></span>
                 )}
                 {!locked && suggestedPrice > 0 && Number(form.salePrice) !== suggestedPrice && (
                   <button type="button" className="btn btn-link btn-sm p-0" onClick={() => changeSalePrice(suggestedPrice)}>
