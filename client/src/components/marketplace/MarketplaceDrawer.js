@@ -33,7 +33,7 @@ const fromEffective = (e = {}) => ({
 const num = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
 
 // Yalnızca sunucudan fiyat kuralı gelmezse kullanılan yedek değerler (asıl kaynak: /api/marketplace/config → pricing)
-const FALLBACK_PRICING = { minPriceMarkup: 1.3, listPriceMarkup: 1.2 };
+const FALLBACK_PRICING = { minPriceMarkup: 1.4, listPriceMarkup: 1.2 };
 const autoList = (sale, markup = FALLBACK_PRICING.listPriceMarkup) => Math.ceil(Number(sale) * markup / 10 - 1e-9) * 10;
 
 function toPayload(form, mp, brandOrigin = "", listMarkup = FALLBACK_PRICING.listPriceMarkup) {
@@ -63,7 +63,7 @@ function toPayload(form, mp, brandOrigin = "", listMarkup = FALLBACK_PRICING.lis
 }
 
 /** Gönderime hazırlık kontrol listesi */
-function buildChecklist(form, mp, missingAttrs, product, minPrice) {
+function buildChecklist(form, mp, missingAttrs, product, minPrice, markupPct) {
   const ty = mp === MARKETPLACES.TRENDYOL;
   const filled = (v) => String(v ?? "").trim() !== "";
   const items = [
@@ -74,7 +74,7 @@ function buildChecklist(form, mp, missingAttrs, product, minPrice) {
     { key: "description", label: "Açıklama", ok: filled(form.description), target: "sec-icerik" },
     { key: "photo", label: "Fotoğraf", ok: form.customImages.length > 0 || (product?.image_urls?.length || 0) > 0, target: "sec-foto" },
     { key: "barcode", label: "Barkod", ok: filled(form.barcode), target: "sec-icerik" },
-    { key: "price", label: minPrice && Number(form.salePrice) > 0 && Number(form.salePrice) < minPrice ? "Satış fiyatı sitenin %30 üzerinde olmalı" : ty ? "Satış ve liste fiyatı" : "Satış fiyatı", ok: Number(form.salePrice) > 0 && (!minPrice || Number(form.salePrice) + 1e-9 >= minPrice) && (!ty || Number(form.listPrice) >= Number(form.salePrice)), target: "sec-fiyat" },
+    { key: "price", label: minPrice && Number(form.salePrice) > 0 && Number(form.salePrice) < minPrice ? `Satış fiyatı sitenin en az %${markupPct} üzerinde olmalı` : ty ? "Satış ve liste fiyatı" : "Satış fiyatı", ok: Number(form.salePrice) > 0 && (!minPrice || Number(form.salePrice) + 1e-9 >= minPrice) && (!ty || Number(form.listPrice) >= Number(form.salePrice)), target: "sec-fiyat" },
     { key: "stock", label: "Stok", ok: form.quantity !== "" && Number(form.quantity) >= 0, target: "sec-fiyat" },
   ];
   if (ty) items.push({ key: "origin", label: "Menşei (2 harfli ülke kodu)", ok: /^[A-Z]{2}$/.test(String(form.origin || "").trim().toUpperCase()), target: "sec-gonderim" });
@@ -155,16 +155,18 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const meta = MARKETPLACE_META[activeMp];
   const isTy = activeMp === MARKETPLACES.TRENDYOL;
   const configured = config?.marketplaces?.[activeMp]?.configured;
+  const mpEnv = config?.marketplaces?.[activeMp]?.env || config?.env;
   const pricing = { ...FALLBACK_PRICING, ...(config?.pricing || {}) };
   const categoryOptions = mpData.categoryOptions || [];
   const locked = LOCKED_STATUSES.includes(listing?.status);
 
+  const markupPct = Math.round((pricing.minPriceMarkup - 1) * 100);
   const minPrice = mpData.effectiveSettings?.minSalePrice
     || (Number(product?.sellingPrice) > 0 ? Math.ceil(product.sellingPrice * pricing.minPriceMarkup * 100 - 1e-9) / 100 : 0);
   const suggestedPrice = mpData.effectiveSettings?.suggestedSalePrice || (minPrice > 0 ? Math.ceil(minPrice / 10 - 1e-9) * 10 : 0);
   const belowMin = minPrice > 0 && Number(form.salePrice) > 0 && Number(form.salePrice) + 1e-9 < minPrice;
 
-  const checklist = useMemo(() => buildChecklist(form, activeMp, missingAttrs, product, minPrice), [form, activeMp, missingAttrs, product, minPrice]);
+  const checklist = useMemo(() => buildChecklist(form, activeMp, missingAttrs, product, minPrice, markupPct), [form, activeMp, missingAttrs, product, minPrice, markupPct]);
   const doneCount = checklist.filter((c) => c.ok).length;
   const ready = doneCount === checklist.length;
 
@@ -322,8 +324,11 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
       <Offcanvas.Body ref={bodyRef}>
         {loading && !detail ? <p className="muted">Pazaryeri bilgileri yükleniyor…</p> : (
           <>
-            {config?.env === "prod" && configured && (
+            {mpEnv === "prod" && configured && (
               <div className="notice notice-warning"><strong>Canlı mağaza bağlı.</strong><p className="mb-0">Gönderdiğiniz ürün doğrudan {meta.label} mağazanızda oluşur.</p></div>
+            )}
+            {mpEnv === "stage" && configured && (
+              <div className="notice notice-info"><strong>Test ortamı bağlı.</strong><p className="mb-0">Gönderdiğiniz ürün {meta.label} test mağazasına gider, canlı satışa çıkmaz.</p></div>
             )}
             {config && !configured && (
               <div className="notice notice-warning"><strong>{meta.label} bağlı değil.</strong><p className="mb-0">Taslak kaydedip doğrulayabilirsiniz; gönderim için sunucuya API bilgilerini ekleyin.</p></div>
@@ -356,6 +361,16 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
                     </div>
                   </div>
                 )}
+                {listing.sync?.error ? (
+                  <div className="error-box" role="alert">
+                    <FiAlertTriangle aria-hidden="true" />
+                    <div><strong>Siteden gelen stok/fiyat iletilemedi, tekrar denenecek.</strong><p className="mb-0">{listing.sync.error}</p></div>
+                  </div>
+                ) : (listing.sync?.stock || listing.sync?.price || listing.sync?.check) ? (
+                  <p className="muted small mb-0">Siteden gelen stok/fiyat değişikliği iletiliyor.{["submitting", "pending_approval"].includes(listing.status) ? " Ürün onaylanınca gönderilecek." : ""}</p>
+                ) : listing.sync?.syncedAt ? (
+                  <p className="muted small mb-0">Stok/fiyat siteyle en son {dateTime(listing.sync.syncedAt)} tarihinde eşitlendi.</p>
+                ) : null}
                 {remoteIds.length > 0 && (
                   <dl className="remote-ids">
                     {remoteIds.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono">{v}</dd></div>)}
@@ -441,23 +456,23 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
               <CategoryAttributesEditor marketplace={activeMp} categoryId={form.categoryId} value={form.attributes} onChange={(a) => setField("attributes", a)} requiredOnly onMissingChange={setMissingAttrs} />
             </DrawerSection>
 
-            <DrawerSection id="sec-fiyat" title={`${meta.label} fiyat ve stok`} hint={`Bu değerler yalnızca ${meta.label}'ta geçerlidir. Sitenizdeki fiyatı değiştirmez.`}>
+            <DrawerSection id="sec-fiyat" title={`${meta.label} fiyat ve stok`} hint={locked ? "Ürün gönderildiği için fiyat ve stok buradan değişmez. Sitedeki ürünü güncelleyin; stok aynen, fiyat aynı yüzdeyle buraya yansır." : `Bu değerler yalnızca ${meta.label}'ta geçerlidir. Sitenizdeki fiyatı değiştirmez.`}>
               <div className="site-ref">
                 <span>Sitedeki satış fiyatınız <strong>{tl.format(product?.sellingPrice || 0)}</strong></span>
                 <span>Stok <strong>{product?.stock ?? "—"}</strong></span>
                 {minPrice > 0 && (
-                  <span>En düşük {meta.label} fiyatı <strong>{tl.format(suggestedPrice || minPrice)}</strong> <span className="muted">(siteden en az %30 fazla)</span></span>
+                  <span>En düşük {meta.label} fiyatı <strong>{tl.format(suggestedPrice || minPrice)}</strong> <span className="muted">(siteden en az %{markupPct} fazla)</span></span>
                 )}
-                {suggestedPrice > 0 && Number(form.salePrice) !== suggestedPrice && (
+                {!locked && suggestedPrice > 0 && Number(form.salePrice) !== suggestedPrice && (
                   <button type="button" className="btn btn-link btn-sm p-0" onClick={() => changeSalePrice(suggestedPrice)}>
                     En düşük fiyatı uygula
                   </button>
                 )}
               </div>
               <div className="form-grid cols-2">
-                <Labeled label={`${meta.label} satış fiyatı (₺)`} hint={belowMin ? `Çok düşük: en az ${tl.format(minPrice)} olmalı.` : priceHint} invalid={belowMin}><input type="number" min="0" step="any" className="form-control" value={form.salePrice} onChange={(e) => changeSalePrice(e.target.value)} /></Labeled>
-                {isTy && <Labeled label="Trendyol liste fiyatı (₺)" hint="Üstü çizili fiyat. Satış fiyatı değişince otomatik %20 fazlası olur; elle de yazabilirsiniz."><input type="number" min="0" step="any" className="form-control" value={form.listPrice} onChange={(e) => setField("listPrice", e.target.value)} /></Labeled>}
-                <Labeled label={`${meta.label} stoğu`}><input type="number" min="0" className="form-control" value={form.quantity} onChange={(e) => setField("quantity", e.target.value)} /></Labeled>
+                <Labeled label={`${meta.label} satış fiyatı (₺)`} hint={belowMin ? `Çok düşük: en az ${tl.format(minPrice)} olmalı.` : priceHint} invalid={belowMin}><input type="number" min="0" step="any" className="form-control" disabled={locked} value={form.salePrice} onChange={(e) => changeSalePrice(e.target.value)} /></Labeled>
+                {isTy && <Labeled label="Trendyol liste fiyatı (₺)" hint="Üstü çizili fiyat. Satış fiyatı değişince otomatik %20 fazlası olur; elle de yazabilirsiniz."><input type="number" min="0" step="any" className="form-control" disabled={locked} value={form.listPrice} onChange={(e) => setField("listPrice", e.target.value)} /></Labeled>}
+                <Labeled label={`${meta.label} stoğu`}><input type="number" min="0" className="form-control" disabled={locked} value={form.quantity} onChange={(e) => setField("quantity", e.target.value)} /></Labeled>
                 <Labeled label="KDV (%)"><input type="number" min="0" className="form-control" value={form.vatRate} onChange={(e) => setField("vatRate", e.target.value)} /></Labeled>
               </div>
             </DrawerSection>

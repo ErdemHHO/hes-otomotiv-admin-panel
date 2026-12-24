@@ -74,7 +74,7 @@ function QuickSendDialog({ show, product, marketplace, onClose, onEdit, onDone }
               {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
             </dl>
             {ready ? (
-              <p className="muted small mb-0">Değerler sitedeki ürün bilgisi, marka/kategori eşleşmeleri ve %30 fiyat kuralından otomatik dolduruldu. Değiştirmek için "Düzenle"yi kullanın.</p>
+              <p className="muted small mb-0">Değerler sitedeki ürün bilgisi, marka/kategori eşleşmeleri ve en düşük fiyat kuralından otomatik dolduruldu. Değiştirmek için "Düzenle"yi kullanın.</p>
             ) : (
               <div className="notice notice-warning" role="alert">
                 <strong>Tek tuşla gönderilemiyor, şunlar eksik:</strong>

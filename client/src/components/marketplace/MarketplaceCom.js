@@ -234,9 +234,9 @@ function MarketplaceCom() {
         })}
       </div>
 
-      {config?.env === "prod" && isConfigured && (
+      {(config?.marketplaces?.[activeMp]?.env || config?.env) === "prod" && isConfigured && (
         <Notice tone="warning" title="Canlı mağaza bağlı.">
-          Bu ekrandan gönderdiğiniz ürünler doğrudan {meta.label} mağazanızda oluşur. Denemek için sunucuda MARKETPLACE_ENV=stage kullanın.
+          Bu ekrandan gönderdiğiniz ürünler doğrudan {meta.label} mağazanızda oluşur. Denemek için sunucuda {activeMp === MARKETPLACES.TRENDYOL ? "TRENDYOL_ENV" : "HEPSIBURADA_ENV"}=stage kullanın.
         </Notice>
       )}
       {config && isConfigured === false && (

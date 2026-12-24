@@ -2,9 +2,10 @@ import React, { Suspense, useEffect, useState } from "react";
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   FiGrid, FiHome, FiLayers, FiTruck, FiPackage,
-  FiShoppingBag, FiUsers, FiLogOut, FiMenu, FiX, FiBookmark,
+  FiShoppingBag, FiShoppingCart, FiUsers, FiLogOut, FiMenu, FiX, FiBookmark,
 } from "react-icons/fi";
 import { useAuth } from "../../context/AuthContext";
+import { useNewOrderCount } from "../../hooks/useNewOrderCount";
 import ErrorBoundary from "../ui/ErrorBoundary";
 
 const NAV_GROUPS = [
@@ -24,7 +25,10 @@ const NAV_GROUPS = [
   },
   {
     label: "Satış kanalları",
-    items: [{ to: "/pazaryerleri", label: "Pazaryerleri", icon: FiShoppingBag }],
+    items: [
+      { to: "/pazaryerleri", label: "Pazaryerleri", icon: FiShoppingBag },
+      { to: "/pazaryeri-satislari", label: "Pazaryeri satışları", icon: FiShoppingCart, badge: "newOrders" },
+    ],
   },
   {
     label: "Yönetim",
@@ -41,6 +45,7 @@ function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const { isAuthenticated, profile, fullName, signOut } = useAuth();
+  const badges = { newOrders: useNewOrderCount(isAuthenticated) };
 
   // Sayfa değişince mobil menüyü kapat
   useEffect(() => setOpen(false), [location.pathname]);
@@ -90,7 +95,7 @@ function AppLayout() {
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="nav-group">
               <div className="nav-group-label">{group.label}</div>
-              {group.items.map(({ to, label, icon: Icon, end }) => (
+              {group.items.map(({ to, label, icon: Icon, end, badge }) => (
                 <NavLink
                   key={to}
                   to={to}
@@ -99,6 +104,7 @@ function AppLayout() {
                 >
                   <Icon size={18} aria-hidden="true" />
                   <span>{label}</span>
+                  {badges[badge] > 0 && <span className="seg-count ms-auto" aria-label={`${badges[badge]} yeni sipariş`}>{badges[badge]}</span>}
                 </NavLink>
               ))}
             </div>
