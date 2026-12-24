@@ -78,6 +78,12 @@ export const refreshProductListing = (productId, mp) =>
 export const bulkPublishProducts = (mp, productIds = []) =>
   API.post(`${MP_BASE}/${mp}/publish`, { productIds });
 
+export const getMarketplaceOrders = (range) => API.get(`${MP_BASE}/orders`, { params: { range } });
+
+export const getNewOrderCount = () => API.get(`${MP_BASE}/orders/new-count`);
+
+export const refreshMarketplaceOrders = () => API.post(`${MP_BASE}/orders/refresh`);
+
 export const getListingsSummary = () => API.get(`${MP_BASE}/summary`);
 
 export const getAllListingStatuses = () => API.get(`${MP_BASE}/listings-all`);

@@ -222,3 +222,24 @@ export function normalizeCategoryAttributes(marketplace, rawData) {
 
   return normalized.sort((a, b) => Number(b.required) - Number(a.required));
 }
+
+export const ORDER_STATUS_META = {
+  new: { label: "Yeni, onay bekliyor", tag: "tag-red" },
+  awaiting_payment: { label: "Ödeme bekleniyor", tag: "tag-gray" },
+  preparing: { label: "Hazırlanıyor", tag: "tag-amber" },
+  shipped: { label: "Kargoda", tag: "tag-amber" },
+  undelivered: { label: "Teslim edilemedi", tag: "tag-red" },
+  delivered: { label: "Teslim edildi", tag: "tag-green" },
+  cancelled: { label: "İptal", tag: "tag-gray" },
+  returned: { label: "İade", tag: "tag-gray" },
+  unknown: { label: "Diğer", tag: "tag-gray" },
+};
+
+export const ORDER_RANGES = [
+  { key: "today", label: "Bugün" },
+  { key: "yesterday", label: "Dün" },
+  { key: "last7", label: "Son 7 gün" },
+  { key: "lastWeek", label: "Geçen hafta" },
+  { key: "last30", label: "Son 30 gün" },
+  { key: "all", label: "Tümü" },
+];

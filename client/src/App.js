@@ -14,6 +14,7 @@ const Brands = lazy(() => import("./components/brands/BrandsCom"));
 const Series = lazy(() => import("./components/series/SeriesCom"));
 const Cars = lazy(() => import("./components/cars/CarsCom"));
 const Marketplace = lazy(() => import("./components/marketplace/MarketplaceCom"));
+const MarketplaceOrders = lazy(() => import("./components/marketplace/MarketplaceOrders"));
 const Admins = lazy(() => import("./components/admins/AdminsCom"));
 
 function App() {
@@ -31,6 +32,7 @@ function App() {
           <Route path="/seriler" element={<Series />} />
           <Route path="/arabalar" element={<Cars />} />
           <Route path="/pazaryerleri" element={<Marketplace />} />
+          <Route path="/pazaryeri-satislari" element={<MarketplaceOrders />} />
           <Route path="/adminler" element={<Admins />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
