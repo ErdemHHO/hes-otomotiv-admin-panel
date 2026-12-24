@@ -360,6 +360,16 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
                     </div>
                   </div>
                 )}
+                {listing.sync?.error ? (
+                  <div className="error-box" role="alert">
+                    <FiAlertTriangle aria-hidden="true" />
+                    <div><strong>Siteden gelen stok/fiyat iletilemedi, tekrar denenecek.</strong><p className="mb-0">{listing.sync.error}</p></div>
+                  </div>
+                ) : (listing.sync?.stock || listing.sync?.price || listing.sync?.check) ? (
+                  <p className="muted small mb-0">Siteden gelen stok/fiyat değişikliği iletiliyor.{["submitting", "pending_approval"].includes(listing.status) ? " Ürün onaylanınca gönderilecek." : ""}</p>
+                ) : listing.sync?.syncedAt ? (
+                  <p className="muted small mb-0">Stok/fiyat siteyle en son {dateTime(listing.sync.syncedAt)} tarihinde eşitlendi.</p>
+                ) : null}
                 {remoteIds.length > 0 && (
                   <dl className="remote-ids">
                     {remoteIds.map(([k, v]) => <div key={k}><dt>{k}</dt><dd className="mono">{v}</dd></div>)}
@@ -445,23 +455,23 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
               <CategoryAttributesEditor marketplace={activeMp} categoryId={form.categoryId} value={form.attributes} onChange={(a) => setField("attributes", a)} requiredOnly onMissingChange={setMissingAttrs} />
             </DrawerSection>
 
-            <DrawerSection id="sec-fiyat" title={`${meta.label} fiyat ve stok`} hint={`Bu değerler yalnızca ${meta.label}'ta geçerlidir. Sitenizdeki fiyatı değiştirmez.`}>
+            <DrawerSection id="sec-fiyat" title={`${meta.label} fiyat ve stok`} hint={locked ? "Ürün gönderildiği için fiyat ve stok buradan değişmez. Sitedeki ürünü güncelleyin; stok aynen, fiyat aynı yüzdeyle buraya yansır." : `Bu değerler yalnızca ${meta.label}'ta geçerlidir. Sitenizdeki fiyatı değiştirmez.`}>
               <div className="site-ref">
                 <span>Sitedeki satış fiyatınız <strong>{tl.format(product?.sellingPrice || 0)}</strong></span>
                 <span>Stok <strong>{product?.stock ?? "—"}</strong></span>
                 {minPrice > 0 && (
                   <span>En düşük {meta.label} fiyatı <strong>{tl.format(suggestedPrice || minPrice)}</strong> <span className="muted">(siteden en az %30 fazla)</span></span>
                 )}
-                {suggestedPrice > 0 && Number(form.salePrice) !== suggestedPrice && (
+                {!locked && suggestedPrice > 0 && Number(form.salePrice) !== suggestedPrice && (
                   <button type="button" className="btn btn-link btn-sm p-0" onClick={() => changeSalePrice(suggestedPrice)}>
                     En düşük fiyatı uygula
                   </button>
                 )}
               </div>
               <div className="form-grid cols-2">
-                <Labeled label={`${meta.label} satış fiyatı (₺)`} hint={belowMin ? `Çok düşük: en az ${tl.format(minPrice)} olmalı.` : priceHint} invalid={belowMin}><input type="number" min="0" step="any" className="form-control" value={form.salePrice} onChange={(e) => changeSalePrice(e.target.value)} /></Labeled>
-                {isTy && <Labeled label="Trendyol liste fiyatı (₺)" hint="Üstü çizili fiyat. Satış fiyatı değişince otomatik %20 fazlası olur; elle de yazabilirsiniz."><input type="number" min="0" step="any" className="form-control" value={form.listPrice} onChange={(e) => setField("listPrice", e.target.value)} /></Labeled>}
-                <Labeled label={`${meta.label} stoğu`}><input type="number" min="0" className="form-control" value={form.quantity} onChange={(e) => setField("quantity", e.target.value)} /></Labeled>
+                <Labeled label={`${meta.label} satış fiyatı (₺)`} hint={belowMin ? `Çok düşük: en az ${tl.format(minPrice)} olmalı.` : priceHint} invalid={belowMin}><input type="number" min="0" step="any" className="form-control" disabled={locked} value={form.salePrice} onChange={(e) => changeSalePrice(e.target.value)} /></Labeled>
+                {isTy && <Labeled label="Trendyol liste fiyatı (₺)" hint="Üstü çizili fiyat. Satış fiyatı değişince otomatik %20 fazlası olur; elle de yazabilirsiniz."><input type="number" min="0" step="any" className="form-control" disabled={locked} value={form.listPrice} onChange={(e) => setField("listPrice", e.target.value)} /></Labeled>}
+                <Labeled label={`${meta.label} stoğu`}><input type="number" min="0" className="form-control" disabled={locked} value={form.quantity} onChange={(e) => setField("quantity", e.target.value)} /></Labeled>
                 <Labeled label="KDV (%)"><input type="number" min="0" className="form-control" value={form.vatRate} onChange={(e) => setField("vatRate", e.target.value)} /></Labeled>
               </div>
             </DrawerSection>

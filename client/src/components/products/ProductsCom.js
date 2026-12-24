@@ -2,6 +2,7 @@ import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } fr
 import { Dropdown, Modal } from "react-bootstrap";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { notifyMarketplaceSync } from "../../utils/marketplaceSync";
 import {
   FiChevronLeft, FiChevronRight, FiEdit2, FiMoreVertical, FiPlus, FiSearch,
   FiSend, FiTrash2, FiZap, FiPercent, FiExternalLink,
@@ -58,7 +59,7 @@ function matchesMarketplace(filter, st = {}) {
 }
 
 const ProductRow = React.memo(function ProductRow({
-  product, brandName, statuses, prices, urls, selected, onSelect, onOpenMarketplace, onEdit, onQuick, onDelete, onPhoto, onQuickSend,
+  product, brandName, statuses, prices, urls, syncErrors, selected, onSelect, onOpenMarketplace, onEdit, onQuick, onDelete, onPhoto, onQuickSend,
 }) {
   const stockTone = product.stock < 0 ? "tag-red" : product.stock === 0 ? "tag-amber" : product.stock <= LOW_STOCK ? "tag-gray" : "";
   return (
@@ -99,6 +100,7 @@ const ProductRow = React.memo(function ProductRow({
           {[MARKETPLACES.TRENDYOL, MARKETPLACES.HEPSIBURADA].map((key) => (
             <div key={key} className="mp-cell">
               <MarketplaceChip mp={key} status={statuses?.[key]} onClick={() => onOpenMarketplace(product, key)} />
+              {syncErrors?.[key] ? <span className="tag tag-red" title={syncErrors[key]}>Stok/fiyat iletilemedi</span> : null}
               {prices?.[key] ? <span className="mp-cell-price" title={`${MARKETPLACE_META[key].label} satış fiyatı`}>{tl.format(prices[key])}</span> : null}
               {["draft", "failed", "rejected", null, undefined].includes(statuses?.[key]) && product.isActive && (
                 <button type="button" className="mp-cell-link send" onClick={() => onQuickSend(product, key)} aria-label={`${product.name} ürününü ${MARKETPLACE_META[key].label}'a tek tuşla gönder`} title={`${MARKETPLACE_META[key].label}'a tek tuşla gönder`}>
@@ -169,6 +171,7 @@ function ProductsCom() {
   const statuses = statusesApi.data?.statuses;
   const prices = statusesApi.data?.prices;
   const urls = statusesApi.data?.urls;
+  const syncErrors = statusesApi.data?.syncErrors;
   const brandNames = useMemo(() => new Map((brands.data?.brands || []).map((b) => [b._id, b.name])), [brands.data]);
 
   // seri -> o seriye ait araç id'leri (ürün araçlarla seriye bağlanır)
@@ -234,6 +237,7 @@ function ProductsCom() {
     try {
       const res = await api.urunSil(toDelete.slug);
       toast.success(res.data.message || "Ürün silindi.");
+      notifyMarketplaceSync(res.data.marketplaceSync);
       setToDelete(null);
       products.reload();
     } catch (err) {
@@ -344,7 +348,7 @@ function ProductsCom() {
                 <tr key={i} aria-hidden="true">{Array.from({ length: 7 }, (_, j) => <td key={j}><span className="skeleton" /></td>)}</tr>
               ))}
               {pageRows.map((p) => (
-                <ProductRow key={p._id} product={p} brandName={brandNames.get(p.brand_id)} statuses={statuses?.[p._id]} prices={prices?.[p._id]} urls={urls?.[p._id]}
+                <ProductRow key={p._id} product={p} brandName={brandNames.get(p.brand_id)} statuses={statuses?.[p._id]} prices={prices?.[p._id]} urls={urls?.[p._id]} syncErrors={syncErrors?.[p._id]}
                   selected={selected.has(p._id)} onSelect={toggleRow} onOpenMarketplace={openMarketplace}
                   onEdit={edit} onQuick={setQuickSlug} onDelete={setToDelete} onPhoto={setPhoto} onQuickSend={openQuickSend} />
               ))}
@@ -390,7 +394,7 @@ function ProductsCom() {
       />
 
       <ConfirmDialog show={Boolean(toDelete)} title="Ürün silinsin mi?" busy={deleting} onConfirm={confirmDelete} onCancel={() => setToDelete(null)}>
-        <strong>{toDelete?.name}</strong> ({toDelete?.stockCode}) kalıcı olarak silinecek. Bu işlem geri alınamaz.
+        <strong>{toDelete?.name}</strong> ({toDelete?.stockCode}) kalıcı olarak silinecek. Pazaryerlerinde varsa stoğu sıfırlanır ve satışa kapanır. Bu işlem geri alınamaz.
       </ConfirmDialog>
 
       <Modal show={Boolean(bulkResult)} onHide={() => setBulkResult(null)} size="lg" centered scrollable>

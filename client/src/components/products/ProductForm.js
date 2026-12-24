@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { notifyMarketplaceSync } from "../../utils/marketplaceSync";
 import { toast } from "react-toastify";
 import Dropzone from "react-dropzone";
 import { FiArrowLeft, FiUploadCloud, FiX, FiSearch } from "react-icons/fi";
@@ -196,6 +197,7 @@ function ProductForm() {
 
       const res = isEdit ? await api.urunGuncelle(slug, fd) : await api.urunEkle(fd);
       toast.success(res.data.message || "Ürün kaydedildi.");
+      notifyMarketplaceSync(res.data.marketplaceSync);
       navigate("/urunler");
     } catch (err) {
       toast.error(extractApiError(err, "Ürün kaydedilemedi."));

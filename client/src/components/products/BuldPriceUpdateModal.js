@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Form, Button } from 'react-bootstrap';
 import { toast } from 'react-toastify';
 import * as api from '../../api/index.js';
+import { notifyMarketplaceSync } from '../../utils/marketplaceSync';
 import { useAuth } from '../../context/AuthContext';
 
 function BuldPriceUpdateModal({ show, handleClose }) {
@@ -22,6 +23,7 @@ function BuldPriceUpdateModal({ show, handleClose }) {
         position: toast.POSITION.TOP_CENTER,
         autoClose: 2000,
       });
+      notifyMarketplaceSync(response.data.marketplaceSync);
       handleClose();
     } catch (error) {
       toast.error(error.response.data.message, {
@@ -42,7 +44,7 @@ function BuldPriceUpdateModal({ show, handleClose }) {
           <div>
             <Modal.Body>
               <p>
-                Tüm ürünlerin fiyatını güncellemek üzeresiniz. Bu işlem zaman alabilir lütfen belirlediğiniz zam veya indirim oranını girdikten sonra kaydet tuşuna sadece bir kez basınız.
+                Tüm ürünlerin fiyatını güncellemek üzeresiniz. Trendyol ve Hepsiburada'ya gönderilmiş ürünlerin fiyatı da aynı oranda değişecek. Bu işlem zaman alabilir lütfen belirlediğiniz zam veya indirim oranını girdikten sonra kaydet tuşuna sadece bir kez basınız.
               </p>
               <Form onSubmit={handleSubmit}>
               <Form.Group className="mb-3" controlId="formBasicEmail">
