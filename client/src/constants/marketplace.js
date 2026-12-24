@@ -208,7 +208,8 @@ export function normalizeCategoryAttributes(marketplace, rawData) {
     normalized.push({
       id: item.id,
       name: item.name || idStr,
-      required: Boolean(item.mandatory),
+      // Görsel (media) alanlarını sunucu ürünün ilk fotoğrafıyla doldurur
+      required: Boolean(item.mandatory) && type !== "media",
       allowCustom: type !== "enum",
       multiValue: Boolean(item.multiValue),
       varianter: false,

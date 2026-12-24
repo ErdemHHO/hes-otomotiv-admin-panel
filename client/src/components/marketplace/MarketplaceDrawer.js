@@ -155,6 +155,7 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
   const meta = MARKETPLACE_META[activeMp];
   const isTy = activeMp === MARKETPLACES.TRENDYOL;
   const configured = config?.marketplaces?.[activeMp]?.configured;
+  const mpEnv = config?.marketplaces?.[activeMp]?.env || config?.env;
   const pricing = { ...FALLBACK_PRICING, ...(config?.pricing || {}) };
   const categoryOptions = mpData.categoryOptions || [];
   const locked = LOCKED_STATUSES.includes(listing?.status);
@@ -322,8 +323,11 @@ function MarketplaceDrawer({ show, product, initialMarketplace = MARKETPLACES.TR
       <Offcanvas.Body ref={bodyRef}>
         {loading && !detail ? <p className="muted">Pazaryeri bilgileri yükleniyor…</p> : (
           <>
-            {config?.env === "prod" && configured && (
+            {mpEnv === "prod" && configured && (
               <div className="notice notice-warning"><strong>Canlı mağaza bağlı.</strong><p className="mb-0">Gönderdiğiniz ürün doğrudan {meta.label} mağazanızda oluşur.</p></div>
+            )}
+            {mpEnv === "stage" && configured && (
+              <div className="notice notice-info"><strong>Test ortamı bağlı.</strong><p className="mb-0">Gönderdiğiniz ürün {meta.label} test mağazasına gider, canlı satışa çıkmaz.</p></div>
             )}
             {config && !configured && (
               <div className="notice notice-warning"><strong>{meta.label} bağlı değil.</strong><p className="mb-0">Taslak kaydedip doğrulayabilirsiniz; gönderim için sunucuya API bilgilerini ekleyin.</p></div>
