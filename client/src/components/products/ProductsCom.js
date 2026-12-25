@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { notifyMarketplaceSync } from "../../utils/marketplaceSync";
 import {
-  FiChevronLeft, FiChevronRight, FiEdit2, FiMoreVertical, FiPlus, FiSearch,
+  FiChevronLeft, FiChevronRight, FiChevronsLeft, FiChevronsRight, FiEdit2, FiMoreVertical, FiPlus, FiSearch,
   FiSend, FiTrash2, FiZap, FiPercent, FiExternalLink,
 } from "react-icons/fi";
 
@@ -44,7 +44,23 @@ const SORTS = {
   name: (a, b) => a.name.localeCompare(b.name, "tr"),
   stock: (a, b) => a.stock - b.stock,
   price: (a, b) => a.sellingPrice - b.sellingPrice,
+  date: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+  updated: (a, b) => new Date(a.updatedAt) - new Date(b.updatedAt),
 };
+
+const SORT_OPTIONS = [
+  { key: "", label: "Sırala: varsayılan" },
+  { key: "date:-1", label: "Yüklenme: en yeni" },
+  { key: "date:1", label: "Yüklenme: en eski" },
+  { key: "updated:-1", label: "Güncelleme: en yeni" },
+  { key: "updated:1", label: "Güncelleme: en eski" },
+  { key: "price:1", label: "Fiyat: en düşük" },
+  { key: "price:-1", label: "Fiyat: en yüksek" },
+  { key: "stock:1", label: "Stok: en az" },
+  { key: "stock:-1", label: "Stok: en çok" },
+  { key: "name:1", label: "Ürün adı: A-Z" },
+  { key: "name:-1", label: "Ürün adı: Z-A" },
+];
 
 const norm = (v) => String(v ?? "").toLocaleLowerCase("tr-TR");
 
@@ -227,6 +243,10 @@ function ProductsCom() {
     });
 
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }));
+  const selectSort = (value) => {
+    const [key, dir] = value.split(":");
+    setSort({ key: key || null, dir: Number(dir) || 1 });
+  };
   const sortMark = (key) => (sort.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
 
   const openMarketplace = useCallback((product, marketplace) => setDrawer({ product, marketplace }), []);
@@ -309,6 +329,9 @@ function ProductsCom() {
           <select className="form-select form-select-sm w-auto" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} aria-label="Stok filtresi">
             {STOCK_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
           </select>
+          <select className="form-select form-select-sm w-auto" value={sort.key ? `${sort.key}:${sort.dir}` : ""} onChange={(e) => selectSort(e.target.value)} aria-label="Sıralama">
+            {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+          </select>
           {activeFilters > 0 && (
             <button type="button" className="btn btn-link btn-sm" onClick={clearFilters}>Filtreleri temizle ({activeFilters})</button>
           )}
@@ -367,9 +390,11 @@ function ProductsCom() {
             <select className="form-select form-select-sm w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Sayfa başına kayıt">
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} satır</option>)}
             </select>
+            <button type="button" className="icon-btn sm" disabled={page === 0} onClick={() => setPage(0)} aria-label="İlk sayfa" title="İlk sayfa"><FiChevronsLeft /></button>
             <button type="button" className="icon-btn sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Önceki sayfa"><FiChevronLeft /></button>
             <span className="muted">{page + 1} / {pageCount}</span>
             <button type="button" className="icon-btn sm" disabled={page >= pageCount - 1} onClick={() => setPage((p) => p + 1)} aria-label="Sonraki sayfa"><FiChevronRight /></button>
+            <button type="button" className="icon-btn sm" disabled={page >= pageCount - 1} onClick={() => setPage(pageCount - 1)} aria-label="Son sayfa" title="Son sayfa"><FiChevronsRight /></button>
           </div>
         </div>
       </section>
