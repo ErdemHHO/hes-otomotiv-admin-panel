@@ -7,6 +7,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import { useNewOrderCount } from "../../hooks/useNewOrderCount";
 import ErrorBoundary from "../ui/ErrorBoundary";
+import AssistantWidget from "../assistant/AssistantWidget";
 
 const NAV_GROUPS = [
   {
@@ -154,6 +155,8 @@ function AppLayout() {
           </ErrorBoundary>
         </div>
       </div>
+
+      <AssistantWidget storageKey={`assistant:${profile.token.slice(-16)}`} />
     </div>
   );
 }
