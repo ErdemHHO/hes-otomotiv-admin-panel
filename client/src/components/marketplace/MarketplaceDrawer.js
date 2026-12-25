@@ -15,7 +15,7 @@ import CategoryAttributesEditor from "./CategoryAttributesEditor";
 const EMPTY_FORM = {
   barcode: "", title: "", description: "", categoryId: "", categoryName: "", brandId: "", brandName: "", attributes: [], customImages: [],
   salePrice: "", listPrice: "", priceMultiplier: "", quantity: "", vatRate: 20, desi: 1, origin: "",
-  deliveryDuration: "", warrantyMonths: 24,
+  deliveryDuration: "", warrantyMonths: 0,
 };
 const TITLE_MAX = { trendyol: 100, hepsiburada: 150 };
 const LOCKED_STATUSES = ["submitting", "pending_approval", "active", "passive"];
@@ -27,7 +27,7 @@ const fromEffective = (e = {}) => ({
   customImages: Array.isArray(e.customImages) ? e.customImages : [],
   salePrice: e.salePrice ?? "", listPrice: e.listPrice ?? "", priceMultiplier: e.priceMultiplier ?? "",
   quantity: e.quantity ?? "", vatRate: e.vatRate ?? 20, desi: e.desi ?? 1, origin: e.origin ?? "",
-  deliveryDuration: e.deliveryDuration ?? "", warrantyMonths: e.warrantyMonths ?? 24,
+  deliveryDuration: e.deliveryDuration ?? "", warrantyMonths: e.warrantyMonths ?? 0,
 });
 
 const num = (v) => (v === "" || v === null || v === undefined ? undefined : Number(v));
