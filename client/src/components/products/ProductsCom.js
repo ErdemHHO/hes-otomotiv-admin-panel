@@ -45,12 +45,15 @@ const SORTS = {
   stock: (a, b) => a.stock - b.stock,
   price: (a, b) => a.sellingPrice - b.sellingPrice,
   date: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
+  updated: (a, b) => new Date(a.updatedAt) - new Date(b.updatedAt),
 };
 
 const SORT_OPTIONS = [
   { key: "", label: "Sırala: varsayılan" },
-  { key: "date:-1", label: "Tarih: en yeni" },
-  { key: "date:1", label: "Tarih: en eski" },
+  { key: "date:-1", label: "Yüklenme: en yeni" },
+  { key: "date:1", label: "Yüklenme: en eski" },
+  { key: "updated:-1", label: "Güncelleme: en yeni" },
+  { key: "updated:1", label: "Güncelleme: en eski" },
   { key: "price:1", label: "Fiyat: en düşük" },
   { key: "price:-1", label: "Fiyat: en yüksek" },
   { key: "stock:1", label: "Stok: en az" },
