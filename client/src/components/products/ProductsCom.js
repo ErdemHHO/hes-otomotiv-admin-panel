@@ -40,12 +40,23 @@ const STOCK_FILTERS = [
   { key: "out", label: "Stokta yok" },
   { key: "noshelf", label: "Rafı girilmemiş" },
 ];
+const shelfCollator = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
+
+// Doğal sıralama (A-2, A-12'den önce); rafı girilmemiş ürünler her iki yönde de sonda kalır.
+const compareShelf = (a, b, dir) => {
+  const left = a.shelf?.trim() || "";
+  const right = b.shelf?.trim() || "";
+  if (!left || !right) return (Number(!left) - Number(!right)) * dir;
+  return shelfCollator.compare(left, right);
+};
+
 const SORTS = {
   name: (a, b) => a.name.localeCompare(b.name, "tr"),
   stock: (a, b) => a.stock - b.stock,
   price: (a, b) => a.sellingPrice - b.sellingPrice,
   date: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
   updated: (a, b) => new Date(a.updatedAt) - new Date(b.updatedAt),
+  shelf: compareShelf,
 };
 
 const SORT_OPTIONS = [
@@ -58,6 +69,8 @@ const SORT_OPTIONS = [
   { key: "price:-1", label: "Fiyat: en yüksek" },
   { key: "stock:1", label: "Stok: en az" },
   { key: "stock:-1", label: "Stok: en çok" },
+  { key: "shelf:1", label: "Raf kodu: A-Z" },
+  { key: "shelf:-1", label: "Raf kodu: Z-A" },
   { key: "name:1", label: "Ürün adı: A-Z" },
   { key: "name:-1", label: "Ürün adı: Z-A" },
 ];
@@ -215,7 +228,7 @@ function ProductsCom() {
       }
       return matchesMarketplace(mpFilter, statuses?.[p._id]);
     });
-    if (sort.key) rows = [...rows].sort((a, b) => SORTS[sort.key](a, b) * sort.dir);
+    if (sort.key) rows = [...rows].sort((a, b) => SORTS[sort.key](a, b, sort.dir) * sort.dir);
     return rows;
   }, [list, deferredQuery, mpFilter, stockFilter, categoryFilter, brandFilter, seriesFilter, seriesCarIds, statuses, sort]);
 
