@@ -60,7 +60,8 @@ const SORTS = {
 };
 
 const SORT_OPTIONS = [
-  { key: "", label: "Sırala: varsayılan" },
+  { key: "shelf:1", label: "Raf kodu: A-Z" },
+  { key: "shelf:-1", label: "Raf kodu: Z-A" },
   { key: "date:-1", label: "Yüklenme: en yeni" },
   { key: "date:1", label: "Yüklenme: en eski" },
   { key: "updated:-1", label: "Güncelleme: en yeni" },
@@ -69,8 +70,6 @@ const SORT_OPTIONS = [
   { key: "price:-1", label: "Fiyat: en yüksek" },
   { key: "stock:1", label: "Stok: en az" },
   { key: "stock:-1", label: "Stok: en çok" },
-  { key: "shelf:1", label: "Raf kodu: A-Z" },
-  { key: "shelf:-1", label: "Raf kodu: Z-A" },
   { key: "name:1", label: "Ürün adı: A-Z" },
   { key: "name:-1", label: "Ürün adı: Z-A" },
 ];
@@ -182,7 +181,7 @@ function ProductsCom() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("");
-  const [sort, setSort] = useState({ key: null, dir: 1 });
+  const [sort, setSort] = useState({ key: "shelf", dir: 1 });
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
   const [selected, setSelected] = useState(() => new Set());
