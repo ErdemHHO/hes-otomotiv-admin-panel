@@ -6,8 +6,8 @@ import { getMarketplaceConfig } from "../../api/marketplace";
 import { useApi } from "../../hooks/useApi";
 import PageHeader from "../ui/PageHeader";
 import Notice from "../ui/Notice";
-import { AttentionPanel, MarketplaceCoverage, StockValueHero } from "./panels";
-import { BreakdownChart, IntakeChart, PriceBandsChart, StockHealthChart } from "./charts";
+import { AttentionPanel, DropSummary, MarketplaceCoverage, StockValueHero } from "./panels";
+import { BreakdownChart, DropBreakdownChart, IntakeChart, PriceBandsChart, StockHealthChart } from "./charts";
 
 function DashboardSkeleton() {
   return (
@@ -54,13 +54,22 @@ function HomeCom() {
           </div>
           <div className="span-7"><BreakdownChart byCategory={d.byCategory} byBrand={d.byBrand} /></div>
           <div className="span-5"><StockHealthChart stockHealth={d.stockHealth} /></div>
+          {d.drop?.types > 0 && (
+            <>
+              <div className="span-12"><DropSummary drop={d.drop} depotTypes={d.totals.types} /></div>
+              <div className="span-7"><DropBreakdownChart byCategory={d.drop.byCategory} byBrand={d.drop.byBrand} /></div>
+              <div className="span-5">
+                <PriceBandsChart priceBands={d.drop.priceBands} title="DROP fiyat aralıkları" description="DROP ürün çeşitlerinin birim satış fiyatına (₺) göre dağılımı." />
+              </div>
+            </>
+          )}
           <div className="span-5"><PriceBandsChart priceBands={d.priceBands} /></div>
           <div className="span-7"><IntakeChart monthly={d.monthly} /></div>
           <div className="span-7">
             <AttentionPanel lowStock={d.lowStock} lowStockLimit={d.lowStockLimit} thinMargin={d.thinMargin} failures={failures} />
           </div>
           <div className="span-5">
-            <MarketplaceCoverage summary={d.marketplace} config={config.data} activeProducts={d.totals.active} />
+            <MarketplaceCoverage summary={d.marketplace} config={config.data} activeProducts={d.activeProducts ?? d.totals.active} />
           </div>
         </div>
       )}

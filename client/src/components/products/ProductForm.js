@@ -295,7 +295,7 @@ function ProductForm() {
                 </Field>
               </div>
               <div className="form-grid mt-3">
-                <Field id="shelf" label="Raf numarası" hint="Ürünün mağazadaki konumu, ör. A-12. Boş bırakabilirsiniz; sitede görünmez.">
+                <Field id="shelf" label="Raf numarası" hint="Ürünün mağazadaki konumu, ör. A-12. Depoda olmayan tedarikçi ürünleri için DROP yazın. Boş bırakabilirsiniz; sitede görünmez.">
                   <input id="shelf" name="shelf" maxLength={30} className="form-control mono" value={form.shelf} onChange={onInput} placeholder="Raf girilmemiş" />
                 </Field>
               </div>

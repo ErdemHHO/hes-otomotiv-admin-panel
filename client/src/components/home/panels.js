@@ -14,7 +14,7 @@ export const StockValueHero = React.memo(function StockValueHero({ totals, thinM
     <section className="panel hero">
       <div className="hero-top">
         <div>
-          <h3 className="hero-label">Depodaki stokun satış değeri</h3>
+          <h3 className="hero-label">Depodaki stokun satış değeri <small>(DROP ürünler hariç)</small></h3>
           <div className="hero-figure">{tl.format(totals.sales)}</div>
         </div>
         <p className="hero-note">
@@ -33,10 +33,42 @@ export const StockValueHero = React.memo(function StockValueHero({ totals, thinM
       </div>
 
       <dl className="facts">
-        <div><dt>Ürün çeşidi</dt><dd>{nf.format(totals.types)}</dd></div>
+        <div><dt>Depodaki ürün çeşidi</dt><dd>{nf.format(totals.types)}</dd></div>
         <div><dt>Toplam stok adedi</dt><dd>{nf.format(totals.units)}</dd></div>
         <div><dt>Aktif / pasif</dt><dd>{nf.format(totals.active)} / {nf.format(totals.passive)}</dd></div>
         <div><dt>Marjı %10'un altında</dt><dd className={thinMarginCount ? "text-red" : ""}>{nf.format(thinMarginCount)}</dd></div>
+      </dl>
+    </section>
+  );
+});
+
+/* ---------- DROP ürünler (tedarikçiden, depoda yok) ---------- */
+export const DropSummary = React.memo(function DropSummary({ drop, depotTypes }) {
+  const share = drop.types / (drop.types + depotTypes);
+
+  return (
+    <section className="panel hero hero-drop">
+      <div className="hero-top">
+        <div>
+          <h3 className="hero-label">DROP ürünler</h3>
+          <div className="hero-figure">{nf.format(drop.types)} çeşit</div>
+        </div>
+        <p className="hero-note">
+          Depoda bulunmayan tedarikçi ürünleri. Stok adedi ve stok değeri hesaplarına katılmaz.{" "}
+          <Link to="/urunler?stok=drop">DROP ürünleri listele</Link>
+        </p>
+      </div>
+
+      <div className="splitbar" role="img" aria-label={`Ürün çeşitlerinin ${percent(share)}'i DROP, ${percent(1 - share)}'i depoda`}>
+        <div style={{ flexBasis: `${share * 100}%`, flexShrink: 0, minWidth: 88, background: PALETTE.blue }}><span>DROP {percent(share)}</span></div>
+        <div style={{ flexBasis: `${(1 - share) * 100}%`, background: PALETTE.navy }}><span>Depo {percent(1 - share)}</span></div>
+      </div>
+
+      <dl className="facts">
+        <div><dt>Aktif / pasif</dt><dd>{nf.format(drop.active)} / {nf.format(drop.passive)}</dd></div>
+        <div><dt>Ortalama maliyet</dt><dd>{tl.format(drop.avgCost)}</dd></div>
+        <div><dt>Ortalama satış fiyatı</dt><dd>{tl.format(drop.avgPrice)}</dd></div>
+        <div><dt>Brüt marj</dt><dd>{percent(drop.margin)}</dd></div>
       </dl>
     </section>
   );

@@ -1,6 +1,6 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Dropdown, Modal } from "react-bootstrap";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { notifyMarketplaceSync } from "../../utils/marketplaceSync";
 import {
@@ -14,6 +14,7 @@ import { useApi } from "../../hooks/useApi";
 import { useAuth } from "../../context/AuthContext";
 import { extractApiError, MARKETPLACES, MARKETPLACE_META } from "../../constants/marketplace";
 import { nf, tl } from "../../utils/format";
+import { isDropProduct } from "../../utils/product";
 import PageHeader from "../ui/PageHeader";
 import Notice from "../ui/Notice";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -39,6 +40,7 @@ const STOCK_FILTERS = [
   { key: "low", label: `Az stok (≤ ${LOW_STOCK})` },
   { key: "out", label: "Stokta yok" },
   { key: "noshelf", label: "Rafı girilmemiş" },
+  { key: "drop", label: "DROP ürünler" },
 ];
 const shelfCollator = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
 
@@ -166,6 +168,7 @@ const ProductRow = React.memo(function ProductRow({
 
 function ProductsCom() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { isSuperAdmin } = useAuth();
   const products = useApi(api.urunleriGetir);
   const brands = useApi(api.markalariGetir);
@@ -177,7 +180,7 @@ function ProductsCom() {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [mpFilter, setMpFilter] = useState("all");
-  const [stockFilter, setStockFilter] = useState("all");
+  const [stockFilter, setStockFilter] = useState(() => (searchParams.get("stok") === "drop" ? "drop" : "all"));
   const [categoryFilter, setCategoryFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("");
@@ -219,6 +222,7 @@ function ProductsCom() {
       if (stockFilter === "low" && !(p.stock > 0 && p.stock <= LOW_STOCK)) return false;
       if (stockFilter === "out" && p.stock > 0) return false;
       if (stockFilter === "noshelf" && p.shelf) return false;
+      if (stockFilter === "drop" && !isDropProduct(p)) return false;
       if (categoryFilter && p.category_id !== categoryFilter) return false;
       if (brandFilter && p.brand_id !== brandFilter) return false;
       if (seriesFilter) {

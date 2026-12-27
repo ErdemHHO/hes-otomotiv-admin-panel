@@ -42,6 +42,18 @@ function ChartFrame({ title, description, actions, children, className = "" }) {
   );
 }
 
+function GroupToggle({ value, onChange }) {
+  return (
+    <div className="seg" role="tablist" aria-label="Gruplama">
+      {[["category", "Kategori"], ["brand", "Marka"]].map(([key, label]) => (
+        <button key={key} role="tab" aria-selected={value === key} className={value === key ? "on" : ""} onClick={() => onChange(key)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- Kategori / marka kırılımı ---------- */
 export const BreakdownChart = React.memo(function BreakdownChart({ byCategory, byBrand }) {
   const [by, setBy] = useState("category");
@@ -61,13 +73,7 @@ export const BreakdownChart = React.memo(function BreakdownChart({ byCategory, b
       title="Stok değerinin dağılımı"
       description="En yüksek satış değerine sahip 8 grup. Çubuk, maliyet ve beklenen kârdan oluşur."
       actions={
-        <div className="seg" role="tablist" aria-label="Gruplama">
-          {[["category", "Kategori"], ["brand", "Marka"]].map(([key, label]) => (
-            <button key={key} role="tab" aria-selected={by === key} className={by === key ? "on" : ""} onClick={() => setBy(key)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <GroupToggle value={by} onChange={setBy} />
       }
     >
       <div className="legend">
@@ -107,6 +113,46 @@ export const BreakdownChart = React.memo(function BreakdownChart({ byCategory, b
   );
 });
 
+/* ---------- DROP ürünlerin kategori / marka kırılımı ---------- */
+export const DropBreakdownChart = React.memo(function DropBreakdownChart({ byCategory, byBrand }) {
+  const [by, setBy] = useState("category");
+  const reduced = useReducedMotion();
+  const rows = by === "category" ? byCategory : byBrand;
+
+  return (
+    <ChartFrame title="DROP ürünlerin dağılımı" description="En çok DROP ürün çeşidi olan 8 grup."
+      actions={<GroupToggle value={by} onChange={setBy} />}>
+      <ResponsiveContainer width="100%" height={Math.max(rows.length * 38 + 24, 100)}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 36, bottom: 0, left: 0 }} barCategoryGap="28%">
+          <CartesianGrid horizontal={false} stroke={PALETTE.grid} />
+          <XAxis type="number" allowDecimals={false} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="name" width={118} tick={AXIS_TICK} axisLine={false} tickLine={false}
+            tickFormatter={(v) => (v.length > 17 ? `${v.slice(0, 16)}…` : v)} />
+          <Tooltip
+            cursor={{ fill: "rgba(18,48,94,.06)" }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const r = payload[0].payload;
+              return (
+                <TipBox
+                  title={r.name}
+                  rows={[
+                    ["Ürün çeşidi", nf.format(r.count), PALETTE.blue],
+                    ["Ortalama satış fiyatı", tl.format(r.sales / r.count)],
+                    ["Ortalama maliyet", tl.format(r.cost / r.count)],
+                  ]}
+                />
+              );
+            }}
+          />
+          <Bar dataKey="count" fill={PALETTE.blue} radius={[0, 3, 3, 0]} maxBarSize={28} isAnimationActive={!reduced}
+            label={{ position: "right", fill: PALETTE.axis, fontSize: 11, formatter: nf.format }} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartFrame>
+  );
+});
+
 /* ---------- Stok sağlığı (halka) ---------- */
 export const StockHealthChart = React.memo(function StockHealthChart({ stockHealth }) {
   const reduced = useReducedMotion();
@@ -114,7 +160,7 @@ export const StockHealthChart = React.memo(function StockHealthChart({ stockHeal
   const data = stockHealth.filter((s) => s.count > 0);
 
   return (
-    <ChartFrame title="Stok sağlığı" description="Aktif ürünlerin eldeki adet durumuna göre dağılımı.">
+    <ChartFrame title="Stok sağlığı" description="Depodaki aktif ürünlerin adet durumuna göre dağılımı.">
       <div className="donut-wrap">
         <div className="donut" role="img" aria-label={`Aktif ${nf.format(total)} ürünün stok dağılımı`}>
           <ResponsiveContainer width="100%" height={190}>
@@ -148,7 +194,9 @@ export const StockHealthChart = React.memo(function StockHealthChart({ stockHeal
 });
 
 /* ---------- Fiyat aralığı ---------- */
-export const PriceBandsChart = React.memo(function PriceBandsChart({ priceBands }) {
+export const PriceBandsChart = React.memo(function PriceBandsChart({
+  priceBands, title = "Satış fiyatı aralıkları", description = "Ürünler birim satış fiyatına (₺) göre kaç adet çeşit olarak dağılıyor.",
+}) {
   const reduced = useReducedMotion();
   const data = useMemo(
     () => priceBands.map((b) => ({
@@ -160,7 +208,7 @@ export const PriceBandsChart = React.memo(function PriceBandsChart({ priceBands 
   const peak = Math.max(...data.map((d) => d.count));
 
   return (
-    <ChartFrame title="Satış fiyatı aralıkları" description="Ürünler birim satış fiyatına (₺) göre kaç adet çeşit olarak dağılıyor.">
+    <ChartFrame title={title} description={description}>
       <ResponsiveContainer width="100%" height={220}>
         <BarChart data={data} margin={{ top: 16, right: 4, bottom: 0, left: -12 }}>
           <CartesianGrid vertical={false} stroke={PALETTE.grid} />

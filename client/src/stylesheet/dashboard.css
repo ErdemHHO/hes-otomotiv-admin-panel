@@ -129,6 +129,7 @@ h1, h2, h3, h4, h5 { font-stretch: 112%; font-weight: 700; letter-spacing: -.005
 @media (max-width: 1100px) { .span-7, .span-5 { grid-column: span 12; } }
 
 .hero { padding: 22px 24px 20px; border-top: 3px solid var(--red); }
+.hero-drop { border-top-color: #2F6FD0; }
 .hero-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
 .hero-label { margin: 0 0 4px; font-size: .95rem; font-stretch: 100%; font-weight: 500; color: var(--muted); }
 .hero-figure { font-size: clamp(2rem, 5vw, 3.25rem); font-weight: 800; font-stretch: 125%; letter-spacing: -.02em; line-height: 1.05; }
