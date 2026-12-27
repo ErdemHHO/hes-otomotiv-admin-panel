@@ -7,7 +7,7 @@ import { useApi } from "../../hooks/useApi";
 import PageHeader from "../ui/PageHeader";
 import Notice from "../ui/Notice";
 import { AttentionPanel, DropSummary, MarketplaceCoverage, StockValueHero } from "./panels";
-import { BreakdownChart, DropBreakdownChart, IntakeChart, PriceBandsChart, StockHealthChart } from "./charts";
+import { BreakdownChart, DropBreakdownChart, DropPriceTotalsChart, IntakeChart, PriceBandsChart, StockHealthChart } from "./charts";
 
 function DashboardSkeleton() {
   return (
@@ -57,6 +57,9 @@ function HomeCom() {
           {d.drop?.types > 0 && (
             <>
               <div className="span-12"><DropSummary drop={d.drop} depotTypes={d.totals.types} /></div>
+              {d.drop.priceTotals && (
+                <div className="span-12"><DropPriceTotalsChart totals={d.drop.priceTotals} types={d.drop.types} /></div>
+              )}
               <div className="span-7"><DropBreakdownChart byCategory={d.drop.byCategory} byBrand={d.drop.byBrand} /></div>
               <div className="span-5">
                 <PriceBandsChart priceBands={d.drop.priceBands} title="DROP fiyat aralıkları" description="DROP ürün çeşitlerinin birim satış fiyatına (₺) göre dağılımı." />

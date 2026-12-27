@@ -113,6 +113,53 @@ export const BreakdownChart = React.memo(function BreakdownChart({ byCategory, b
   );
 });
 
+/* ---------- DROP ürünlerin toplam maliyet / site / pazaryeri fiyatları ---------- */
+const DROP_PRICE_ROWS = [
+  { key: "cost", name: "Maliyet", color: PALETTE.navy },
+  { key: "site", name: "Site fiyatı", color: PALETTE.blue },
+  { key: "trendyol", name: "Trendyol", color: PALETTE.sky },
+  { key: "hepsiburada", name: "Hepsiburada", color: PALETTE.sky },
+];
+
+export const DropPriceTotalsChart = React.memo(function DropPriceTotalsChart({ totals, types }) {
+  const reduced = useReducedMotion();
+  const rows = DROP_PRICE_ROWS.map((r) => ({ ...r, total: totals[r.key] || 0 }));
+
+  return (
+    <ChartFrame title="DROP ürünlerin toplam fiyatları"
+      description={`${nf.format(types)} DROP ürün çeşidinin birer adetlik toplamı. Pazaryerinde olmayan ürünler varsayılan pazaryeri fiyatıyla hesaplanır.`}>
+      <ResponsiveContainer width="100%" height={rows.length * 38 + 24}>
+        <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 92, bottom: 0, left: 0 }} barCategoryGap="28%">
+          <CartesianGrid horizontal={false} stroke={PALETTE.grid} />
+          <XAxis type="number" tickFormatter={compactTl} tickCount={4} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <YAxis type="category" dataKey="name" width={118} tick={AXIS_TICK} axisLine={false} tickLine={false} />
+          <Tooltip
+            cursor={{ fill: "rgba(18,48,94,.06)" }}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const r = payload[0].payload;
+              return (
+                <TipBox
+                  title={r.name}
+                  rows={[
+                    ["Toplam", tl.format(r.total), r.color],
+                    ["Ürün başına ortalama", tl.format(r.total / types)],
+                    ...(r.key === "cost" ? [] : [["Maliyetle farkı", tl.format(r.total - totals.cost)]]),
+                  ]}
+                />
+              );
+            }}
+          />
+          <Bar dataKey="total" radius={[0, 3, 3, 0]} maxBarSize={28} isAnimationActive={!reduced}
+            label={{ position: "right", fill: PALETTE.axis, fontSize: 12, formatter: tl.format }}>
+            {rows.map((r) => <Cell key={r.key} fill={r.color} />)}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartFrame>
+  );
+});
+
 /* ---------- DROP ürünlerin kategori / marka kırılımı ---------- */
 export const DropBreakdownChart = React.memo(function DropBreakdownChart({ byCategory, byBrand }) {
   const [by, setBy] = useState("category");
