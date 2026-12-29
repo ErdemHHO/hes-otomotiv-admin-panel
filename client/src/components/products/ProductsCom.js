@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Dropdown, Modal } from "react-bootstrap";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -11,10 +11,10 @@ import {
 import * as api from "../../api/index.js";
 import * as mpApi from "../../api/marketplace.js";
 import { useApi } from "../../hooks/useApi";
+import { useDebounced } from "../../hooks/useDebounced";
 import { useAuth } from "../../context/AuthContext";
 import { extractApiError, MARKETPLACES, MARKETPLACE_META } from "../../constants/marketplace";
 import { nf, tl } from "../../utils/format";
-import { isDropProduct } from "../../utils/product";
 import PageHeader from "../ui/PageHeader";
 import Notice from "../ui/Notice";
 import ConfirmDialog from "../ui/ConfirmDialog";
@@ -42,25 +42,6 @@ const STOCK_FILTERS = [
   { key: "noshelf", label: "Rafı girilmemiş" },
   { key: "drop", label: "DROP ürünler" },
 ];
-const shelfCollator = new Intl.Collator("tr", { numeric: true, sensitivity: "base" });
-
-// Doğal sıralama (A-2, A-12'den önce); rafı girilmemiş ürünler her iki yönde de sonda kalır.
-const compareShelf = (a, b, dir) => {
-  const left = a.shelf?.trim() || "";
-  const right = b.shelf?.trim() || "";
-  if (!left || !right) return (Number(!left) - Number(!right)) * dir;
-  return shelfCollator.compare(left, right);
-};
-
-const SORTS = {
-  name: (a, b) => a.name.localeCompare(b.name, "tr"),
-  stock: (a, b) => a.stock - b.stock,
-  price: (a, b) => a.sellingPrice - b.sellingPrice,
-  date: (a, b) => new Date(a.createdAt) - new Date(b.createdAt),
-  updated: (a, b) => new Date(a.updatedAt) - new Date(b.updatedAt),
-  shelf: compareShelf,
-};
-
 const SORT_OPTIONS = [
   { key: "shelf:1", label: "Raf kodu: A-Z" },
   { key: "shelf:-1", label: "Raf kodu: Z-A" },
@@ -76,18 +57,6 @@ const SORT_OPTIONS = [
   { key: "name:-1", label: "Ürün adı: Z-A" },
 ];
 
-const norm = (v) => String(v ?? "").toLocaleLowerCase("tr-TR");
-
-function matchesMarketplace(filter, st = {}) {
-  switch (filter) {
-    case "ty_none": return !st.trendyol;
-    case "hb_none": return !st.hepsiburada;
-    case "live": return st.trendyol === "active" || st.hepsiburada === "active";
-    case "failed": return ["failed", "rejected"].some((s) => st.trendyol === s || st.hepsiburada === s);
-    default: return true;
-  }
-}
-
 const ProductRow = React.memo(function ProductRow({
   product, brandName, statuses, prices, urls, syncErrors, selected, onSelect, onOpenMarketplace, onEdit, onQuick, onDelete, onPhoto, onQuickSend,
 }) {
@@ -95,7 +64,7 @@ const ProductRow = React.memo(function ProductRow({
   return (
     <tr className={selected ? "is-selected" : ""}>
       <td className="col-check">
-        <input type="checkbox" checked={selected} onChange={() => onSelect(product._id)} aria-label={`${product.name} seç`} />
+        <input type="checkbox" checked={selected} onChange={() => onSelect(product)} aria-label={`${product.name} seç`} />
       </td>
       <td>
         <div className="prod-cell">
@@ -170,24 +139,20 @@ function ProductsCom() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { isSuperAdmin } = useAuth();
-  const products = useApi(api.urunleriGetir);
   const brands = useApi(api.markalariGetir);
-  const statusesApi = useApi(mpApi.getAllListingStatuses);
   const categories = useApi(api.kategorileriGetir);
-  const cars = useApi(api.arabalariGetir);
   const seriesApi = useApi(api.serileriGetir);
 
   const [query, setQuery] = useState("");
-  const deferredQuery = useDeferredValue(query);
+  const search = useDebounced(query.trim(), 300);
   const [mpFilter, setMpFilter] = useState("all");
   const [stockFilter, setStockFilter] = useState(() => (searchParams.get("stok") === "drop" ? "drop" : "all"));
   const [categoryFilter, setCategoryFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
   const [seriesFilter, setSeriesFilter] = useState("");
   const [sort, setSort] = useState({ key: "shelf", dir: 1 });
-  const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(25);
-  const [selected, setSelected] = useState(() => new Set());
+  const [selected, setSelected] = useState(() => new Map()); // id -> ürün adı; seçim sayfalar arasında korunur
 
   const [photo, setPhoto] = useState("");
   const [quickSlug, setQuickSlug] = useState(null);
@@ -198,70 +163,59 @@ function ProductsCom() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
 
-  const list = products.data?.products;
-  const statuses = statusesApi.data?.statuses;
-  const prices = statusesApi.data?.prices;
-  const urls = statusesApi.data?.urls;
-  const syncErrors = statusesApi.data?.syncErrors;
+  const filters = {
+    q: search || undefined,
+    category: categoryFilter || undefined,
+    brand: brandFilter || undefined,
+    series: seriesFilter || undefined,
+    stock: stockFilter === "all" ? undefined : stockFilter,
+    marketplace: mpFilter === "all" ? undefined : mpFilter,
+    sort: `${sort.dir < 0 ? "-" : ""}${sort.key}`,
+    limit: pageSize,
+  };
+  // Sayfa numarası filtreye bağlıdır: filtre değişince ek istek atmadan ilk sayfaya dönülür
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: "", page: 0 });
+  const page = pageState.key === filterKey ? pageState.page : 0;
+  const setPage = useCallback((next) => setPageState({ key: filterKey, page: next }), [filterKey]);
+
+  const products = useApi(() => api.urunSayfasiGetir({ ...filters, page: page + 1 }), [filterKey, page]);
+  const pageRows = useMemo(() => products.data?.products || [], [products.data]);
+  const { statuses, prices, urls, syncErrors } = products.data?.listings || {};
+  const total = products.data?.pagination.total || 0;
+  const totalAll = products.data?.totalAll;
+  const pageCount = Math.max(products.data?.pagination.totalPages || 0, 1);
+
   const brandNames = useMemo(() => new Map((brands.data?.brands || []).map((b) => [b._id, b.name])), [brands.data]);
 
-  // seri -> o seriye ait araç id'leri (ürün araçlarla seriye bağlanır)
-  const seriesCarIds = useMemo(() => {
-    const map = new Map();
-    (cars.data?.cars || []).forEach((c) => {
-      if (!map.has(c.series_id)) map.set(c.series_id, new Set());
-      map.get(c.series_id).add(c._id);
-    });
-    return map;
-  }, [cars.data]);
-
-  const filtered = useMemo(() => {
-    const q = norm(deferredQuery).trim();
-    let rows = (list || []).filter((p) => {
-      if (q && !`${norm(p.name)} ${norm(p.title)} ${norm(p.stockCode)} ${norm(p.oemNumber)} ${norm(p.shelf)}`.includes(q)) return false;
-      if (stockFilter === "low" && !(p.stock > 0 && p.stock <= LOW_STOCK)) return false;
-      if (stockFilter === "out" && p.stock > 0) return false;
-      if (stockFilter === "noshelf" && p.shelf) return false;
-      if (stockFilter === "drop" && !isDropProduct(p)) return false;
-      if (categoryFilter && p.category_id !== categoryFilter) return false;
-      if (brandFilter && p.brand_id !== brandFilter) return false;
-      if (seriesFilter) {
-        const ids = seriesCarIds.get(seriesFilter);
-        if (!ids || !(p.car_id || []).some((id) => ids.has(id))) return false;
-      }
-      return matchesMarketplace(mpFilter, statuses?.[p._id]);
-    });
-    if (sort.key) rows = [...rows].sort((a, b) => SORTS[sort.key](a, b, sort.dir) * sort.dir);
-    return rows;
-  }, [list, deferredQuery, mpFilter, stockFilter, categoryFilter, brandFilter, seriesFilter, seriesCarIds, statuses, sort]);
-
-  useEffect(() => setPage(0), [deferredQuery, mpFilter, stockFilter, categoryFilter, brandFilter, seriesFilter, pageSize, sort]);
+  // Son sayfadaki kayıtlar silindiyse var olan son sayfaya dön
+  useEffect(() => {
+    if (!products.loading && products.data && page >= pageCount) setPage(pageCount - 1);
+  }, [products.loading, products.data, page, pageCount, setPage]);
 
   const activeFilters = [categoryFilter, brandFilter, seriesFilter, mpFilter !== "all", stockFilter !== "all"].filter(Boolean).length;
   const clearFilters = () => { setCategoryFilter(""); setBrandFilter(""); setSeriesFilter(""); setMpFilter("all"); setStockFilter("all"); };
 
-  const pageCount = Math.max(Math.ceil(filtered.length / pageSize), 1);
-  const pageRows = useMemo(() => filtered.slice(page * pageSize, (page + 1) * pageSize), [filtered, page, pageSize]);
   const allOnPage = pageRows.length > 0 && pageRows.every((p) => selected.has(p._id));
 
-  const toggleRow = useCallback((id) => {
+  const toggleRow = useCallback((product) => {
     setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
+      const next = new Map(prev);
+      if (next.has(product._id)) next.delete(product._id); else next.set(product._id, product.name);
       return next;
     });
   }, []);
   const togglePage = () =>
     setSelected((prev) => {
-      const next = new Set(prev);
-      pageRows.forEach((p) => (allOnPage ? next.delete(p._id) : next.add(p._id)));
+      const next = new Map(prev);
+      pageRows.forEach((p) => (allOnPage ? next.delete(p._id) : next.set(p._id, p.name)));
       return next;
     });
 
   const sortBy = (key) => setSort((s) => (s.key === key ? { key, dir: -s.dir } : { key, dir: 1 }));
   const selectSort = (value) => {
     const [key, dir] = value.split(":");
-    setSort({ key: key || null, dir: Number(dir) || 1 });
+    setSort({ key, dir: Number(dir) });
   };
   const sortMark = (key) => (sort.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
 
@@ -274,6 +228,11 @@ function ProductsCom() {
       const res = await api.urunSil(toDelete.slug);
       toast.success(res.data.message || "Ürün silindi.");
       notifyMarketplaceSync(res.data.marketplaceSync);
+      setSelected((prev) => {
+        const next = new Map(prev);
+        next.delete(toDelete._id);
+        return next;
+      });
       setToDelete(null);
       products.reload();
     } catch (err) {
@@ -287,13 +246,13 @@ function ProductsCom() {
   const openQuickSend = useCallback((product, marketplace) => setQuickSend({ product, marketplace }), []);
 
   const bulkPublish = async (mp) => {
-    const ids = [...selected];
+    const ids = [...selected.keys()];
     setBulkBusy(true);
     try {
       const res = await mpApi.bulkPublishProducts(mp, ids);
-      setBulkResult({ marketplace: mp, ...res.data });
-      setSelected(new Set());
-      statusesApi.reload();
+      setBulkResult({ marketplace: mp, names: selected, ...res.data });
+      setSelected(new Map());
+      products.reload();
     } catch (err) {
       toast.error(extractApiError(err, "Toplu gönderim başarısız."));
     } finally {
@@ -301,11 +260,11 @@ function ProductsCom() {
     }
   };
 
-  const loading = products.loading && !list;
+  const loading = products.loading && !products.data;
 
   return (
     <main className="page">
-      <PageHeader title="Ürünler" description={list ? `${nf.format(list.length)} ürün kayıtlı.` : "Stoktaki ürünleri yönetin ve pazaryerlerine gönderin."}>
+      <PageHeader title="Ürünler" description={totalAll !== undefined ? `${nf.format(totalAll)} ürün kayıtlı.` : "Stoktaki ürünleri yönetin ve pazaryerlerine gönderin."}>
         {isSuperAdmin && (
           <button type="button" className="btn btn-outline-secondary" onClick={() => setBulkPriceOpen(true)}>
             <FiPercent aria-hidden="true" /> Toplu fiyat güncelle
@@ -345,13 +304,13 @@ function ProductsCom() {
           <select className="form-select form-select-sm w-auto" value={stockFilter} onChange={(e) => setStockFilter(e.target.value)} aria-label="Stok filtresi">
             {STOCK_FILTERS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
           </select>
-          <select className="form-select form-select-sm w-auto" value={sort.key ? `${sort.key}:${sort.dir}` : ""} onChange={(e) => selectSort(e.target.value)} aria-label="Sıralama">
+          <select className="form-select form-select-sm w-auto" value={`${sort.key}:${sort.dir}`} onChange={(e) => selectSort(e.target.value)} aria-label="Sıralama">
             {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           </select>
           {activeFilters > 0 && (
             <button type="button" className="btn btn-link btn-sm" onClick={clearFilters}>Filtreleri temizle ({activeFilters})</button>
           )}
-          <span className="count ms-auto">{nf.format(filtered.length)} ürün</span>
+          <span className="count ms-auto">{nf.format(total)} ürün</span>
         </div>
 
         {selected.size > 0 && (
@@ -363,13 +322,13 @@ function ProductsCom() {
                   <FiSend aria-hidden="true" /> {bulkBusy ? "Gönderiliyor…" : `${mp.label}'a gönder`}
                 </button>
               ))}
-              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setSelected(new Set())}>Seçimi temizle</button>
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setSelected(new Map())}>Seçimi temizle</button>
             </div>
             {selected.size > 50 && <small className="text-red">Tek seferde en fazla 50 ürün gönderilebilir.</small>}
           </div>
         )}
 
-        <div className="table-wrap">
+        <div className={`table-wrap ${products.loading && !loading ? "is-refreshing" : ""}`} aria-busy={products.loading}>
           <table className="grid products-grid">
             <thead>
               <tr>
@@ -391,7 +350,7 @@ function ProductsCom() {
                   selected={selected.has(p._id)} onSelect={toggleRow} onOpenMarketplace={openMarketplace}
                   onEdit={edit} onQuick={setQuickSlug} onDelete={setToDelete} onPhoto={setPhoto} onQuickSend={openQuickSend} />
               ))}
-              {!loading && filtered.length === 0 && (
+              {!products.loading && !products.error && pageRows.length === 0 && (
                 <tr><td colSpan={7} className="empty-cell">
                   {query || activeFilters > 0 ? "Bu filtrelerle eşleşen ürün yok. Filtreleri değiştirmeyi deneyin." : "Henüz ürün eklenmemiş."}
                 </td></tr>
@@ -401,15 +360,15 @@ function ProductsCom() {
         </div>
 
         <div className="pager">
-          <span>{filtered.length ? `${nf.format(page * pageSize + 1)}–${nf.format(Math.min((page + 1) * pageSize, filtered.length))} / ${nf.format(filtered.length)}` : "0 kayıt"}</span>
+          <span>{total ? `${nf.format(Math.min(page * pageSize + 1, total))}–${nf.format(Math.min((page + 1) * pageSize, total))} / ${nf.format(total)}` : "0 kayıt"}</span>
           <div className="d-flex align-items-center gap-2">
             <select className="form-select form-select-sm w-auto" value={pageSize} onChange={(e) => setPageSize(Number(e.target.value))} aria-label="Sayfa başına kayıt">
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} satır</option>)}
             </select>
             <button type="button" className="icon-btn sm" disabled={page === 0} onClick={() => setPage(0)} aria-label="İlk sayfa" title="İlk sayfa"><FiChevronsLeft /></button>
-            <button type="button" className="icon-btn sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Önceki sayfa"><FiChevronLeft /></button>
+            <button type="button" className="icon-btn sm" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Önceki sayfa"><FiChevronLeft /></button>
             <span className="muted">{page + 1} / {pageCount}</span>
-            <button type="button" className="icon-btn sm" disabled={page >= pageCount - 1} onClick={() => setPage((p) => p + 1)} aria-label="Sonraki sayfa"><FiChevronRight /></button>
+            <button type="button" className="icon-btn sm" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)} aria-label="Sonraki sayfa"><FiChevronRight /></button>
             <button type="button" className="icon-btn sm" disabled={page >= pageCount - 1} onClick={() => setPage(pageCount - 1)} aria-label="Son sayfa" title="Son sayfa"><FiChevronsRight /></button>
           </div>
         </div>
@@ -424,14 +383,14 @@ function ProductsCom() {
         marketplace={quickSend.marketplace}
         onClose={() => setQuickSend((q) => ({ ...q, product: null }))}
         onEdit={openMarketplace}
-        onDone={statusesApi.reload}
+        onDone={products.reload}
       />
       <MarketplaceDrawer
         show={Boolean(drawer.product)}
         product={drawer.product}
         initialMarketplace={drawer.marketplace}
         onClose={() => setDrawer((d) => ({ ...d, product: null }))}
-        onUpdated={statusesApi.reload}
+        onUpdated={products.reload}
       />
 
       <ConfirmDialog show={Boolean(toDelete)} title="Ürün silinsin mi?" busy={deleting} onConfirm={confirmDelete} onCancel={() => setToDelete(null)}>
@@ -451,17 +410,14 @@ function ProductsCom() {
               </p>
               {bulkResult.failed?.length > 0 && (
                 <ul className="attn-list p-0">
-                  {bulkResult.failed.map((f) => {
-                    const prod = list?.find((p) => p._id === f.productId);
-                    return (
-                      <li key={f.productId}>
-                        <div>
-                          <strong>{prod?.name || f.productId}</strong>
-                          <small>{[f.message, ...(Array.isArray(f.details) ? f.details : [])].join(" · ")}</small>
-                        </div>
-                      </li>
-                    );
-                  })}
+                  {bulkResult.failed.map((f) => (
+                    <li key={f.productId}>
+                      <div>
+                        <strong>{bulkResult.names.get(f.productId) || f.productId}</strong>
+                        <small>{[f.message, ...(Array.isArray(f.details) ? f.details : [])].join(" · ")}</small>
+                      </div>
+                    </li>
+                  ))}
                 </ul>
               )}
             </>

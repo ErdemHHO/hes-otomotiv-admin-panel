@@ -65,7 +65,7 @@ export const arabaGuncelle = (id, formData) =>
   API.patch(`${url3}/${id}`, formData);
 export const arabaSil = (id) => API.delete(`${url3}/${id}`);
 
-export const urunleriGetir = () => API.get(url4);
+export const urunSayfasiGetir = (params) => API.get(url4, { params });
 export const urunGetir = (id) => API.get(`${url4}/${id}`);
 export const urunToplamlarıGetir = () => API.get(`${url4}/total/total`);
 export const topluUrunGuncelle = (formData) =>
